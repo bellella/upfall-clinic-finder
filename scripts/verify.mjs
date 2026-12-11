@@ -224,11 +224,20 @@ check('META', 'ALL', '상세 10개 title이 모두 다름', titles.size === clin
   const homeCanonical = meta(html, /<link rel="canonical" href="([^"]*)"/);
   check('META', 'HOME', '메인 canonical = sitemap 메인 URL', homeCanonical === SITE, `canonical=${homeCanonical}`);
   const version = text.match(/버전 (\S+)/)?.[1];
+  const healthRes = json((await get(`${API}/health`)).text);
+  const expectedSource = process.env.EXPECT_DATA_SOURCE ?? (API.startsWith('https://') ? 'postgres' : null);
+  check(
+    'DATA',
+    'SOURCE',
+    `API 데이터 저장소${expectedSource ? ` = ${expectedSource}` : ''}`,
+    healthRes?.dataSource && (!expectedSource || healthRes.dataSource === expectedSource),
+    `dataSource=${healthRes?.dataSource}`,
+  );
   const health = json((await get(`${API}/health`)).text);
   check(
     'DATA',
     'VERSION',
-    '웹과 API가 같은 원본 데이터 버전',
+    '웹 = API = 시드(clinics.json) 데이터 버전',
     version && version === health?.dataVersion,
     `web=${version}, api=${health?.dataVersion}`,
   );

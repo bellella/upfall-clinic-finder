@@ -1,7 +1,5 @@
 import { BadRequestException, Controller, Get, Inject, Param, Query } from '@nestjs/common';
-import type { SearchQuery } from '@upfall/core';
 import { ClinicsService } from './clinics.service.js';
-import { SearchQueryPipe } from './search-query.pipe.js';
 
 @Controller('v1')
 export class ClinicsController {
@@ -15,7 +13,7 @@ export class ClinicsController {
 
   /** 위치·반경·진료과·토요일 조건 검색 (가까운 순) */
   @Get('clinics/search')
-  search(@Query(SearchQueryPipe) query: SearchQuery) {
+  search(@Query() query: Record<string, unknown>) {
     return this.clinics.search(query);
   }
 

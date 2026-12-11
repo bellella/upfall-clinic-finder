@@ -1,8 +1,10 @@
-import { Controller, Get } from '@nestjs/common';
-import { clinics, dataVersion } from '@upfall/core';
+import { Controller, Get, Inject } from '@nestjs/common';
+import { ClinicsService } from '../clinics/clinics.service.js';
 
 @Controller()
 export class HealthController {
+  constructor(@Inject(ClinicsService) private readonly clinics: ClinicsService) {}
+
   @Get()
   root() {
     return {
@@ -18,8 +20,9 @@ export class HealthController {
     };
   }
 
+  /** 저장소(DB)까지 실제로 읽어 본다. DB가 응답하지 않으면 500. */
   @Get('health')
   health() {
-    return { status: 'ok', dataVersion, clinicCount: clinics.length };
+    return this.clinics.health();
   }
 }
