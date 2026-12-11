@@ -8,9 +8,9 @@
 |---|---|---|
 | 공통 사례 S1~S6 (자동) | core 단위 테스트, API HTTP 테스트, 배포 URL 스크립트 | 모두 통과 |
 | 단위 테스트 | `npm test -w @upfall/core` (Vitest) | 39/39 |
-| API HTTP 테스트 | `npm run test:e2e -w api` (Nest + supertest) | 10/10 |
-| 배포 URL 검증 | `scripts/verify.mjs` → [verification/production.md](verification/production.md) | 59/59 |
-| 초기 HTML(SSG) | 상세 10개를 JS 없이 받아 주소·지역·진료과·운영시간·주차·FAQ 3개 확인 | 10/10 |
+| API HTTP 테스트 | `npm run test:e2e -w api` (Nest + supertest) | 11/11 |
+| 배포 URL 검증 | `scripts/verify.mjs` → [verification/production.md](verification/production.md) | 62/62 |
+| 초기 HTML(SSR) | 상세 10개를 JS 없이 받아 주소·지역·진료과·운영시간·주차·FAQ 3개 확인 | 10/10 |
 | 메타·발견 경로 | 고유 title·description·canonical·noindex, sitemap 11개 URL, robots.txt | 통과 |
 | MedicalClinic JSON-LD | 이름·주소·좌표·운영시간·URL이 원본·화면과 같은지 스크립트로 비교 | 10/10 |
 | 스키마 유효성 | Schema.org Validator (브라우저 UI) | 4/4 페이지 오류 0, 경고 0 |
@@ -44,7 +44,9 @@
 - **JSON-LD:** `@type: MedicalClinic`이고, 이름·URL·`streetAddress`·위도·경도·`openingHoursSpecification`이 원본에서 만든 기대값과 같습니다. 이름과 좌표가 화면 본문에도 표시되는지 함께 확인합니다.
 - **내부 링크:** 상세마다 목록(`/`)과 가까운 다른 지점 3곳으로 링크합니다. 목록 페이지 초기 HTML에는 10개 상세 링크가 모두 있습니다.
 - **sitemap.xml:** 메인 1개와 상세 10개, 모두 11개 URL이 있고 `lastmod`는 데이터 기준일입니다. **robots.txt:** `Allow: /`이고 `Sitemap: https://upfall-democlinic.vercel.app/sitemap.xml` 경로를 알려 줍니다.
-- **데이터 일치:** 웹 푸터의 데이터 버전과 API `/health`의 `dataVersion`이 같습니다(`1.0+2155f886`).
+- **SSR:** 상세 응답의 `Cache-Control`이 `private, no-cache, no-store, max-age=0, must-revalidate`이고 사전 생성 표시(`x-nextjs-prerender`)가 없습니다. `/clinics/C01`은 `/clinics/c01`로 308 이동합니다.
+- **데이터 일치:** 웹 푸터의 데이터 버전과 API `/health`의 `dataVersion`이 같습니다(`1.0+2155f886`). 웹 빌드 산출물(`apps/web/.next`)에서 지점 주소 문자열을 검색해 0건인 것도 확인했습니다. 웹은 데이터를 갖지 않습니다.
+- **웹 재배포 없이 데이터 반영 (로컬):** 역삼점 평일 시간을 바꾸고 API만 다시 빌드해 띄웠더니, 다시 빌드하지 않은 웹의 상세 HTML(`평일 (월-금) 09:00-18:00`), JSON-LD(`"opens":"09:00","closes":"18:00"`), 데이터 버전(`1.0+f7ef32b0`)이 바로 바뀌었습니다. 확인 후 원본으로 되돌렸습니다.
 
 ### 스키마 유효성 (Schema.org Validator)
 

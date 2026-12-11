@@ -9,7 +9,7 @@
 | Root Directory | `apps/web` | `apps/api` |
 | Framework | Next.js (자동 감지) | Other (`apps/api/vercel.json`에서 `framework: null`) |
 | Build Command | `npm run build` (prebuild: core 빌드) | `npm run build:vercel` (core → nest build → esbuild 번들 → `.vercel/output`) |
-| 런타임 | 정적 HTML(CDN) + Next 서버 | Vercel Function, Node.js 24.x, 단일 함수 `index` (모든 경로 → Nest) |
+| 런타임 | Next 서버(SSR, 요청마다 API 조회). robots.txt만 정적 | Vercel Function, Node.js 24.x, 단일 함수 `index` (모든 경로 → Nest) |
 | Node 버전 | 24.x (`engines`, 프로젝트 설정) | 24.x |
 | HTTPS | Vercel 자동 인증서, HSTS(`max-age=63072000; includeSubDomains; preload`) | 같음 |
 
@@ -21,7 +21,7 @@
 
 | 프로젝트 | 변수 | 운영 값 | 설명 |
 |---|---|---|---|
-| 웹 | `NEXT_PUBLIC_SITE_URL` | `https://upfall-democlinic.vercel.app` | canonical, sitemap, JSON-LD `url`의 기준 주소. **빌드 시점에 HTML에 들어가므로 바꾸면 재배포해야 합니다** |
+| 웹 | `NEXT_PUBLIC_SITE_URL` | `https://upfall-democlinic.vercel.app` | canonical, sitemap, JSON-LD `url`의 기준 주소. `NEXT_PUBLIC_` 변수는 빌드 시점에 고정되므로 **바꾸면 웹을 재배포해야 합니다** |
 | 웹 | `NEXT_PUBLIC_API_BASE_URL` | `https://upfall-clinic-finder-api.vercel.app` | 브라우저가 호출할 검색 API |
 | 웹 | `SITE_INDEXABLE` | `false` | `false`면 `<meta name="robots" content="noindex, follow">`와 `X-Robots-Tag` 적용 |
 | API | `CORS_ORIGINS` | `https://upfall-democlinic.vercel.app,https://upfall-clinic-finder-eight.vercel.app` | 검색 API를 호출할 수 있는 웹 출처(쉼표 구분) |
@@ -40,7 +40,7 @@ VERCEL_ORG_ID=<team id> VERCEL_PROJECT_ID=<web project id> vercel deploy --prod
 
 - ID는 Vercel 대시보드 Settings > General에서 확인합니다. 루트에서 `vercel link`로 연결하면 생략할 수 있습니다.
 - 두 프로젝트 모두 Root Directory가 설정되어 있어서, 루트에서 실행하면 저장소 전체가 올라가고 각 프로젝트의 하위 폴더 기준으로 빌드됩니다.
-- **데이터를 바꿨을 때는 두 프로젝트를 모두 배포합니다.** 웹만 배포하면 상세 HTML과 검색 API 결과가 달라집니다.
+- **데이터만 바꿨을 때는 API만 배포합니다.** 웹은 요청마다 API에서 데이터를 받으므로(SSR) 다시 배포할 필요가 없습니다. 웹 코드(화면·문구)를 바꿨을 때만 웹을 배포합니다.
 
 **Git 연동으로 배포하기** (저장소를 연결했을 때)
 
@@ -54,7 +54,7 @@ WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finde
   node scripts/verify.mjs --out docs/verification/production.md
 ```
 
-59개 항목이 모두 PASS인지 봅니다. `DATA VERSION` 항목은 웹 푸터와 API `/health`의 `dataVersion`이 같은지 확인하며, 두 배포가 같은 데이터로 빌드됐다는 뜻입니다.
+62개 항목이 모두 PASS인지 봅니다. `SSR` 항목은 상세가 요청 시점에 렌더링되는지(`Cache-Control: no-store`), `DATA VERSION` 항목은 웹 푸터와 API `/health`의 `dataVersion`이 같은지 확인합니다.
 
 ## 로그 확인
 
@@ -87,7 +87,7 @@ WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finde
 | CLI | `vercel rollback <이전 deployment-url>` 또는 `vercel promote <deployment-url>` |
 | 코드를 되돌려야 함 | `git revert <커밋>` → 재배포. 롤백은 임시 조치이고, 원인 커밋을 되돌린 뒤 다시 배포해 기록을 맞춥니다 |
 
-데이터 변경을 롤백할 때는 웹과 API를 **같은 커밋의 배포로 함께** 되돌립니다. 되돌린 뒤 검증 스크립트의 `DATA VERSION` 항목으로 두 배포가 일치하는지 확인합니다.
+데이터 변경을 롤백할 때는 **API 배포만** 되돌리면 됩니다. 웹은 다음 요청부터 되돌린 데이터를 보여 줍니다. API 응답 형태를 바꾼 배포라면 웹도 같은 시점의 배포로 함께 되돌립니다.
 
 ## 정보 변경 절차 (예: 지점 운영시간 변경)
 
@@ -98,10 +98,10 @@ WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finde
    - 형식 오류(시간 `HH:MM`, 좌표 범위, FAQ 3개)는 데이터 스키마 검사에서 실패합니다.
    - 운영시간·주차와 FAQ 문장이 어긋나면 `data-consistency.test.ts`가 실패합니다.
    - 좌표나 진료과를 바꿔 공통 검색 사례 S1~S4의 기대값이 달라지면 해당 사례가 실패합니다. 과제 공통 사례이므로 기대값을 임의로 고치지 않습니다.
-3. 로컬에서 확인합니다: `npm run build && (cd apps/web && npx next start)`. 상세 페이지 화면, JSON-LD, sitemap `lastmod`에 새 값이 반영됩니다.
-4. 웹과 API를 모두 재배포하고 검증 스크립트를 실행합니다.
+3. 로컬에서 확인합니다: API를 다시 빌드해 띄우면(`npm run build -w api && node apps/api/dist/main.js`) 이미 떠 있는 웹을 다시 빌드하지 않아도 상세 페이지, JSON-LD, sitemap `lastmod`에 새 값이 나옵니다.
+4. **API만** 재배포하고 검증 스크립트를 실행합니다.
 
-한 파일만 고치면 화면, API, JSON-LD, sitemap이 함께 바뀌는 구조입니다. 운영시간 표기(`09:00-18:00`)와 주차 문구는 `packages/core/src/format.ts` 한곳에서 정합니다.
+한 파일을 고치고 API만 배포하면 화면, 검색 결과, JSON-LD, sitemap이 함께 바뀌는 구조입니다. 실제로 로컬에서 역삼점 평일 시간을 10:00-19:00 → 09:00-18:00으로 바꾸고 API만 다시 띄웠을 때, 웹을 다시 빌드하지 않고도 상세 HTML·JSON-LD·데이터 버전이 바뀌는 것을 확인했습니다(확인 후 원래 값으로 되돌림). 운영시간 표기(`09:00-18:00`)와 주차 문구는 `packages/core/src/format.ts` 한곳에서 정합니다.
 
 ## 운영 전환 (noindex 해제)
 

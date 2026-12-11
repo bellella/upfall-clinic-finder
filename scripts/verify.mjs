@@ -140,6 +140,24 @@ for (const c of clinics) {
     res.status === 200 && missing.length === 0,
     missing.length ? `누락: ${missing.join(' | ')}` : `HTTP ${res.status}`,
   );
+  if (c.id === 'C01') {
+    const cc = res.headers.get('cache-control') ?? '';
+    check(
+      'SSR',
+      c.id,
+      '상세는 요청 시점 렌더링(SSR), 정적 사전 생성 아님',
+      /no-store/.test(cc) && !res.headers.get('x-nextjs-prerender'),
+      `cache-control: ${cc}`,
+    );
+    const alt = await get(`${WEB}/clinics/${c.id}`);
+    check(
+      'SSR',
+      c.id,
+      '대문자 ID 주소는 canonical slug로 308 이동',
+      alt.res.status === 308 && (alt.res.headers.get('location') ?? '').endsWith(`/clinics/${c.slug}`),
+      `HTTP ${alt.res.status} → ${alt.res.headers.get('location')}`,
+    );
+  }
   check(
     'META',
     c.id,

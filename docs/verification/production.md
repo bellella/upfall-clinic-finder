@@ -1,9 +1,9 @@
 # 자동 검증 결과
 
-- 실행 시각: 2026-12-11T15:14:42.545Z
+- 실행 시각: 2026-12-11T16:21:20.875Z
 - WEB: https://upfall-democlinic.vercel.app
 - API: https://upfall-clinic-finder-api.vercel.app
-- 결과: **60/60 통과**
+- 결과: **62/62 통과**
 - 명령: `WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finder-api.vercel.app node scripts/verify.mjs`
 
 | 구분 | ID | 항목 | 결과 | 비고 |
@@ -17,6 +17,8 @@
 | API | S6 | 상세 API 없는 ID → 404 | PASS | HTTP 404 {"statusCode":404,"error":"CLINIC_NOT_FOUND","message":"지점을 찾을 수 없습니다: C99"} |
 | WEB | S6 | 상세 페이지 없는 slug → 404 | PASS | HTTP 404 |
 | HTML | C01 | 초기 HTML에 주소·진료과·운영시간·주차·FAQ 3개 | PASS | HTTP 200 |
+| SSR | C01 | 상세는 요청 시점 렌더링(SSR), 정적 사전 생성 아님 | PASS | cache-control: private, no-cache, no-store, max-age=0, must-revalidate |
+| SSR | C01 | 대문자 ID 주소는 canonical slug로 308 이동 | PASS | HTTP 308 → /clinics/c01 |
 | META | C01 | title·description·canonical·noindex | PASS | canonical=https://upfall-democlinic.vercel.app/clinics/c01, robots=noindex, follow |
 | JSON-LD | C01 | MedicalClinic 이름·주소·좌표·시간·URL = 원본 = 화면 | PASS |  |
 | LINK | C01 | 내부 링크(목록 + 다른 지점) | PASS | 6개 |

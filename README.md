@@ -1,6 +1,6 @@
 # 업폴 데모클리닉 지점 찾기 (과제용 가상 의료기관)
 
-가상 의료기관 10개 지점을 현재 위치나 기준 위치(강남·서울역·홍대)에서 반경·진료과·토요일 운영 조건으로 찾는 사이트입니다. 지점마다 고정 URL 상세 페이지가 있습니다. 사용자 화면, 검색 API, 검색엔진·AI가 읽는 HTML과 JSON-LD가 모두 같은 원본 데이터(`packages/core/src/data/clinics.json`)를 씁니다.
+가상 의료기관 10개 지점을 현재 위치나 기준 위치(강남·서울역·홍대)에서 반경·진료과·토요일 운영 조건으로 찾는 사이트입니다. 지점마다 고정 URL 상세 페이지가 있습니다. 데이터는 Nest API만 갖고 있고, 웹은 요청이 올 때마다 API에서 받아 HTML을 만듭니다(SSR). 그래서 사용자 화면, 검색 결과, 검색엔진·AI가 읽는 HTML과 JSON-LD가 모두 같은 원본(`packages/core/src/data/clinics.json`)에서 나옵니다.
 
 | 구분 | 주소 |
 |---|---|
@@ -23,25 +23,24 @@
 ## 아키텍처
 
 ```
-                 packages/core  (@upfall/core)
-   clinics.json ─┬─ 스키마 검사(zod) · 거리(Haversine, R=6,371km) · 필터/정렬
-   (단일 원본)    ├─ 쿼리 검증 parseSearchQuery
-                 └─ 표기 규칙(운영시간·주차 문구) · MedicalClinic JSON-LD 생성
-                        │                                   │
-                        ▼                                   ▼
-        apps/api (NestJS 12)                      apps/web (Next.js 16, App Router)
-        GET /v1/clinics/search 등                  /            검색 화면 (정적 HTML + 클라이언트 검색)
-        → Vercel Function (Node 24)                /clinics/c01  상세 10개, 빌드 시 SSG
-        https://upfall-clinic-finder-api...       /sitemap.xml, /robots.txt
-                        ▲                         → Vercel (CDN)  https://upfall-democlinic...
-                        │  fetch (CORS 허용 출처만)          │
-                        └──────────── 브라우저 ◀───────────────┘
+   packages/core (@upfall/core)
+   ├─ "."      clinics.json(단일 원본) · 스키마 검사(zod) · 거리(Haversine) · 필터/정렬 · 쿼리 검증   ← API만 사용
+   └─ "/shared" 타입 · 표기 규칙(운영시간·주차 문구) · MedicalClinic JSON-LD 생성 (데이터 없음)       ← 웹이 사용
+
+   apps/api (NestJS 12, Vercel Function)            apps/web (Next.js 16, Vercel)
+   데이터를 가진 유일한 곳                            데이터를 갖지 않음. 요청마다 렌더링(SSR)
+   GET /v1/clinics/search   ◀── 브라우저 fetch ───  /             검색 화면 (목록·선택지는 SSR, 검색은 브라우저 → API)
+   GET /v1/clinics/:id      ◀── 서버 fetch ──────  /clinics/c01  상세 (요청마다 API 조회 → HTML + JSON-LD)
+   GET /v1/clinics/:id/nearby ◀ 서버 fetch ──────  /sitemap.xml  (요청마다 API 목록으로 생성)
+   GET /v1/clinics, /v1/search-options ◀────────  /robots.txt   (정적)
+
    검색엔진·LLM 수집기 ──▶ 상세 HTML (JS 실행 전에도 주소·운영시간·진료과·주차·FAQ·JSON-LD 포함)
 ```
 
 - **검색:** 브라우저가 Nest API를 호출해요. 거리 계산, 필터링, 정렬, 입력 검증은 모두 서버에서 해요. 웹은 결과를 보여 주기만 해요.
-- **상세 페이지:** 빌드할 때 `@upfall/core`에서 바로 HTML을 만들어요(SSG). 런타임 API 호출이 없어서 API가 내려가도 상세 페이지는 열려요.
-- **같은 데이터 보장:** API와 웹은 같은 커밋의 같은 패키지를 빌드해요. 데이터 지문(`dataVersion`)을 API `/health`와 웹 푸터에 함께 노출하고, 검증 스크립트가 두 값이 같은지 확인해요.
+- **상세 페이지(SSR):** 요청이 오면 웹 서버가 API(`/v1/clinics/:id`)를 호출해 HTML과 JSON-LD를 만들어요. 지점을 추가하거나 고쳐도 **웹은 다시 빌드·배포하지 않아요.** 미리 만들어 둔 HTML 파일이 없어서, 지점 수가 늘어도 빌드 시간과 배포 파일이 늘지 않아요.
+- **같은 데이터 보장:** 데이터가 API 한 곳에만 있어요. 웹 번들에는 `clinics.json`이 들어가지 않아요(웹은 데이터 없는 `@upfall/core/shared`만 import하고, 빌드 산출물에 지점 데이터가 없는 것을 확인했어요).
+- **대가:** 상세 페이지가 API에 의존해요. API가 실패하면 상세 페이지는 오류 화면("지점 정보를 불러오지 못했습니다" + 다시 시도, HTTP 500)을 보여 줘요. 트래픽이 커지면 `revalidate`(ISR)나 CDN 캐시로 API 호출을 줄일 수 있어요.
 - **저장소:** 쓰기 기능이 없는 10건이라 DB와 큐를 두지 않았어요. JSON은 import 시점에 zod로 검사해서, 형식이 깨지면 빌드와 테스트가 실패해요.
 
 ### 폴더 구조
@@ -59,7 +58,8 @@ apps/api/                 NestJS 검색 API
   test/clinics.e2e-spec.ts  HTTP 수준 S1-S6
 apps/web/                 Next.js 웹
   app/page.tsx            검색 화면
-  app/clinics/[slug]/     상세 (SSG, JSON-LD)
+  app/clinics/[slug]/     상세 (SSR, JSON-LD)
+  lib/api.ts              서버 전용 API 클라이언트 (요청 단위 캐시)
   app/sitemap.ts, robots.ts
   components/SearchPanel.tsx  검색 폼·결과·로딩/오류/결과 없음 상태
 scripts/verify.mjs        배포 URL 대상 검증 (S1-S6, HTML, 메타, JSON-LD, sitemap, GEO 질문)
@@ -84,7 +84,7 @@ npm run dev:web
 테스트와 검증 명령이에요.
 
 ```bash
-npm test                                    # core 단위 테스트 39개 + API e2e 10개
+npm test                                    # core 단위 테스트 39개 + API e2e 11개
 npm run build                               # core → api → web 순서로 빌드
 
 # 실행 중인 서버(로컬 또는 배포)를 대상으로 한 검증
@@ -93,7 +93,7 @@ WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finde
   node scripts/verify.mjs --external --out docs/verification/production.md
 ```
 
-웹은 `next start`로 띄운 프로덕션 빌드 기준으로 검증하세요. dev 서버는 HTML 구조가 달라요.
+웹은 API가 떠 있어야 페이지가 열려요(SSR). 검증은 `next start`로 띄운 프로덕션 빌드 기준으로 하세요.
 
 ## 배포 방법
 
@@ -130,7 +130,7 @@ API를 Vercel 자동 감지(NestJS zero-config)에 맡기지 않은 이유가 �
   - 결과 개수는 `role=status`로 읽어 줘요. 검색 후에는 초점을 결과 제목으로 옮겨요.
 - **반응형:** 모바일 390px에서는 한 열, 데스크톱 1440px에서는 폼(300px, 스크롤 고정)과 결과 두 열로 보여요. 390px에서 가로 스크롤이 생기지 않는 것을 확인했어요.
 - **GEO:**
-  - SSG 정적 HTML이고, 페이지마다 고유한 title, description, canonical이 있어요.
+  - 상세는 SSR로 초기 HTML에 모든 정보가 들어 있고, 페이지마다 고유한 title, description, canonical이 있어요. `/clinics/C01`처럼 다른 표기로 들어오면 canonical 주소로 308 이동해요.
   - `sitemap.xml`에는 메인과 상세 10개, 모두 11개 URL이 들어 있어요.
   - `robots.txt`는 크롤링을 허용하고 Sitemap 경로를 알려 줘요.
   - MedicalClinic JSON-LD를 넣었어요.
@@ -195,8 +195,9 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 | 경로 | 설명 |
 |---|---|
 | `GET /v1/clinics/:id` | 지점 상세(원본 필드 전체 + FAQ). `C01`(ID)과 `c01`(slug) 모두 허용. 없으면 404 |
+| `GET /v1/clinics/:id/nearby?limit=3` | 가까운 다른 지점(자기 자신 제외, 거리순). `limit` 1~9, 기본 3 |
 | `GET /v1/clinics` | 전체 지점 목록 (ID 순) |
-| `GET /v1/search-options` | 기준 위치 3곳, 반경 선택지, 진료과 목록, 기본 반경 |
+| `GET /v1/search-options` | 기준 위치 3곳, 반경 선택지, 진료과 목록, 기본 반경, 데이터 출처·기준일 |
 | `GET /health` | `{ status, dataVersion, clinicCount }` |
 
 ### 오류 응답
@@ -219,8 +220,8 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 |---|---|---|
 | API를 NestJS로 분리 (지원자 결정) | 검색 로직을 독립 서비스로 운영·확장할 수 있는 구조를 보여 주려고 | 배포 대상이 2개라 CORS와 배포 문서가 늘어남 |
 | 도메인 로직을 `@upfall/core`로 분리 | 분리하더라도 데이터와 규칙은 한곳에 두기 위해. API·상세 HTML·JSON-LD·sitemap이 같은 함수와 데이터를 씀 | 빌드 순서가 생김 (core 먼저, prebuild로 자동 처리) |
-| DB·큐 없음, JSON 원본 | 읽기 전용 10건. 실시간 생성이나 비동기 작업이 없음 | 데이터를 바꾸려면 재배포가 필요 (운영 전환 시 관리형 DB로 교체 가능하도록 core가 데이터 접근을 감쌈) |
-| 상세 SSG, 검색은 클라이언트에서 API 호출 | 상세는 JS 없이 읽혀야 하고, 검색은 위치 권한·조건 조합이 사용자마다 달라 서버 API가 계산해야 함 | 검색 결과 화면은 색인 대상이 아님 (목록 HTML에 10개 지점 링크는 포함) |
+| DB·큐 없음, JSON 원본 | 읽기 전용 10건. 실시간 생성이나 비동기 작업이 없음 | 데이터를 바꾸면 API만 재배포 (웹은 그대로). DB로 옮기면 재배포도 필요 없음. core의 `data.ts`만 바꾸면 됨 |
+| 상세·목록·sitemap은 SSR, 검색은 브라우저에서 API 호출 | 처음에는 SSG였지만, 지점이 늘 때마다 HTML을 미리 만들고 웹까지 재배포해야 하는 문제를 지원자가 지적해 SSR로 바꿈. 데이터가 API 한 곳에만 있게 됨 | 요청마다 API 호출(지연·의존성). 검색 결과 화면은 색인 대상이 아님 (목록 HTML에 10개 지점 링크는 포함) |
 | 쿼리 검증을 core의 `parseSearchQuery` 하나로 | Nest Pipe는 이 함수를 감싸기만 함. 규칙이 한곳에 있어 단위 테스트와 HTTP 테스트가 같은 규칙을 봄 | Nest의 class-validator 관례와 다름 |
 | 내과는 JSON-LD `medicalSpecialty`를 생략 | schema.org 열거값에 내과(Internal Medicine)가 없음. 텍스트를 넣으면 검증 오류가 나고, `PrimaryCare`는 같은 뜻이 아님. 진료과 이름은 `knowsAbout`에 텍스트로 넣음 | 피부과·치과만 열거값 사용 |
 | 흑백 디자인, 칩 없음 | 정보 위계를 굵기와 선으로만 표현. 목록 한 줄에 이름·거리·핵심 조건만 | 장식 요소 없음 |
@@ -230,6 +231,7 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 - **웹 화면 E2E 자동화 없음:** S1~S6는 core 단위 테스트, API HTTP 테스트, 배포 URL 검증 스크립트로 자동화했어요. S7·S8과 화면 상태는 브라우저에서 수동 확인하고 스크린샷을 남겼어요([docs/VERIFICATION.md](docs/VERIFICATION.md)).
 - **S7 재현 방식:** 자동화 브라우저에서는 위치 권한을 브라우저 단위로 바꿀 수 없었어요. 그래서 `navigator.geolocation`이 실제 거절과 같은 `PERMISSION_DENIED`(code 1)를 돌려주도록 바꿔서 재현했어요. 실제 Chrome 권한 팝업에서 "차단"을 누르는 경로는 같은 코드를 타지만, 직접 눌러 확인하지는 않았어요.
 - **Schema.org Validator 자동 호출:** 스크립트의 `--external`로 호출하면 Google이 반복 요청을 차단해요(레이트 리밋, reCAPTCHA). 차단되면 실패가 아니라 SKIP으로 기록해요. 그래서 진료과 유형별 4개 페이지(C01·C02·C04·C08)를 브라우저 UI로 검증했어요. 모두 오류 0개, 경고 0개예요.
+- **SSR 캐시 없음:** 요청마다 API를 호출해요. 데모 규모에서는 문제없지만 운영 트래픽에서는 ISR(`revalidate`)이나 CDN 캐시를 붙여야 해요.
 - **Preview 배포:** API의 CORS가 운영 웹 주소만 허용해서, Vercel Preview URL의 웹에서는 검색 API 호출이 막혀요.
 - **선택 항목:** 지도와 영문 페이지는 구현하지 않았어요. 검색 조건 URL 공유는 구현했어요.
 - **운영 수준 보호:** API 레이트 리밋과 캐시 헤더 조정은 하지 않았어요. 필요하면 Vercel Firewall 규칙으로 추가할 수 있어요.
