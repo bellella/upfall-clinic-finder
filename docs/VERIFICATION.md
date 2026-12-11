@@ -9,9 +9,10 @@
 | 공통 사례 S1~S6 (자동) | core 단위 테스트, API HTTP 테스트, 배포 URL 스크립트 | 모두 통과 |
 | 단위 테스트 | `npm test -w @upfall/core` (Vitest) | 39/39 |
 | API HTTP 테스트 | `npm run test:e2e -w api` (Nest + supertest) | DB 없이 11/11, 실제 Neon DB로 12/12 (시드 대조 포함) |
-| 배포 URL 검증 | `scripts/verify.mjs` → [verification/production.md](verification/production.md) | 63/63 (운영 API `dataSource: postgres`) |
-| DB 변경 즉시 반영 | 운영 DB에서 SQL로 역삼점 평일 시간 변경 → 배포 없이 웹·API 확인 → 시드로 복구 | 통과 |
-| 초기 HTML(SSR) | 상세 10개를 JS 없이 받아 주소·지역·진료과·운영시간·주차·FAQ 3개 확인 | 10/10 |
+| 배포 URL 검증 | `scripts/verify.mjs` → [verification/production.md](verification/production.md) | 64/64 (운영 API `dataSource: postgres`, 상세 ISR 캐시 적중) |
+| DB 변경 즉시 반영 (ISR) | 운영 DB에서 `db:change`로 역삼점 평일 시간 변경 → 배포 없이 그 지점만 재생성 → 시드로 복구 | 통과 (2초 안팎) |
+| API 장애 시 동작 (로컬) | API를 끈 상태에서 저장된 페이지와 재생성 직후 페이지 확인 | 아래 참고 |
+| 초기 HTML(ISR) | 상세 10개를 JS 없이 받아 주소·지역·진료과·운영시간·주차·FAQ 3개 확인 | 10/10 |
 | 메타·발견 경로 | 고유 title·description·canonical·noindex, sitemap 11개 URL, robots.txt | 통과 |
 | MedicalClinic JSON-LD | 이름·주소·좌표·운영시간·URL이 원본·화면과 같은지 스크립트로 비교 | 10/10 |
 | 스키마 유효성 | Schema.org Validator (브라우저 UI) | 4/4 페이지 오류 0, 경고 0 |
@@ -45,8 +46,8 @@
 - **JSON-LD:** `@type: MedicalClinic`이고, 이름·URL·`streetAddress`·위도·경도·`openingHoursSpecification`이 원본에서 만든 기대값과 같습니다. 이름과 좌표가 화면 본문에도 표시되는지 함께 확인합니다.
 - **내부 링크:** 상세마다 목록(`/`)과 가까운 다른 지점 3곳으로 링크합니다. 목록 페이지 초기 HTML에는 10개 상세 링크가 모두 있습니다.
 - **sitemap.xml:** 메인 1개와 상세 10개, 모두 11개 URL이 있고 `lastmod`는 데이터 기준일입니다. **robots.txt:** `Allow: /`이고 `Sitemap: https://upfall-democlinic.vercel.app/sitemap.xml` 경로를 알려 줍니다.
-- **SSR:** 상세 응답의 `Cache-Control`이 `private, no-cache, no-store, max-age=0, must-revalidate`이고 사전 생성 표시(`x-nextjs-prerender`)가 없습니다. `/clinics/C01`은 `/clinics/c01`로 308 이동합니다.
-- **데이터 일치:** 웹 푸터의 데이터 버전과 API `/health`의 `dataVersion`이 같습니다(`1.0+2155f886`). 웹 빌드 산출물(`apps/web/.next`)에서 지점 주소 문자열을 검색해 0건인 것도 확인했습니다. 웹은 데이터를 갖지 않습니다.
+- **ISR:** 상세를 두 번 요청하면 두 번째 응답이 `x-vercel-cache: HIT`입니다(저장된 HTML). `/api/revalidate`는 비밀값 없이 호출하면 401입니다. `/clinics/C01`은 `/clinics/c01`로 308 이동합니다.
+- **데이터 일치:** 메인 하단의 데이터 버전과 API `/health`의 `dataVersion`이 같습니다(`1.0+2155f886`). 웹 빌드 산출물(`apps/web/.next`)에서 지점 주소 문자열을 검색해 0건인 것도 확인했습니다. 웹은 데이터를 갖지 않습니다.
 - **DB 이전 확인:**
   - 운영 API `/health`가 `{"status":"ok","dataSource":"postgres","dataVersion":"1.0+2155f886","clinicCount":10}`를 돌려줍니다.
   - 시드한 DB를 Postgres 저장소로 읽은 결과가 `clinics.json`과 필드·순서·데이터 버전까지 같습니다(`test/postgres.e2e-spec.ts`).
@@ -55,6 +56,15 @@
   - 변경 전 상세 HTML: `평일 (월-금) 10:00-19:00`
   - 변경 후 상세 HTML: `평일 (월-금) 09:00-18:00`, JSON-LD `"opens":"09:00","closes":"18:00"`, API `/v1/clinics/C02`의 `weekdays`도 09:00-18:00
   - `db:seed --yes`로 되돌린 뒤 다시 `10:00-19:00`을 확인했습니다.
+- **ISR 재생성 (운영, 2026-12-12):** `npm run db:change -w api -- --file change.sql --clinic C02`로 역삼점 평일 시간을 09:00-18:00으로 바꿨습니다. 배포는 하지 않았습니다.
+  - 재생성 요청 후 0.5초: `x-vercel-cache: HIT`, 예전 값 10:00-19:00 (캐시 비우기가 전 지역에 퍼지는 중)
+  - 2.1초: `REVALIDATED`, 새 값 09:00-18:00. 이후 요청은 `HIT` + 새 값
+  - 같은 시점 다른 지점(c01, c03) 상세는 `HIT` 그대로였습니다. 바뀐 지점만 다시 만들어졌습니다.
+  - `db:seed --yes`로 되돌리면서 전체 재생성(`clinics-all`)과 12개 페이지 생성 확인까지 통과했습니다.
+- **API 장애 시 동작 (로컬, `next start`):**
+  - c02만 재생성 요청 → c02와 메인만 `MISS`(새로 생성), c01·c03은 `HIT`. 지점별 재생성이 의도대로 동작합니다.
+  - API를 끈 상태에서 저장된 페이지(c01, c03)는 200으로 계속 나갑니다.
+  - API를 끈 상태에서 c01 재생성을 요청하면 c01과 메인은 500(오류 화면)입니다. 즉시 만료(`expire: 0`)는 저장본을 지우기 때문입니다. 그래서 `db:change`가 재생성 직후 바뀐 페이지를 직접 열어 실패를 바로 알리게 했습니다. API를 다시 켜면 다음 요청에서 정상으로 다시 만들어집니다.
 - **웹 재배포 없이 데이터 반영 (로컬, DB 이전 전):** 역삼점 평일 시간을 바꾸고 API만 다시 빌드해 띄웠더니, 다시 빌드하지 않은 웹의 상세 HTML(`평일 (월-금) 09:00-18:00`), JSON-LD(`"opens":"09:00","closes":"18:00"`), 데이터 버전(`1.0+f7ef32b0`)이 바로 바뀌었습니다. 확인 후 원본으로 되돌렸습니다.
 
 ### 스키마 유효성 (Schema.org Validator)

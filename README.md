@@ -1,6 +1,6 @@
 # 업폴 데모클리닉 지점 찾기 (과제용 가상 의료기관)
 
-가상 의료기관 10개 지점을 현재 위치나 기준 위치(강남·서울역·홍대)에서 반경·진료과·토요일 운영 조건으로 찾는 사이트입니다. 지점마다 고정 URL 상세 페이지가 있습니다. 운영 데이터는 **Postgres(Neon)** 에 있고, Nest API만 DB를 읽습니다. 웹은 요청이 올 때마다 API에서 받아 HTML을 만듭니다(SSR). 그래서 사용자 화면, 검색 결과, 검색엔진·AI가 읽는 HTML과 JSON-LD가 모두 같은 DB에서 나오고, **DB를 고치면 배포 없이 바로 반영됩니다.**
+가상 의료기관 10개 지점을 현재 위치나 기준 위치(강남·서울역·홍대)에서 반경·진료과·토요일 운영 조건으로 찾는 사이트입니다. 지점마다 고정 URL 상세 페이지가 있습니다. 운영 데이터는 **Postgres(Neon)** 에 있고, Nest API만 DB를 읽습니다. 웹은 API 데이터로 만든 HTML을 저장해 두고, 지점 정보가 바뀌면 그 지점 페이지만 다시 만듭니다(**ISR**). 그래서 사용자 화면, 검색 결과, 검색엔진·AI가 읽는 HTML과 JSON-LD가 모두 같은 DB에서 나오고, **DB를 고치면 배포 없이 2초 안팎에 반영됩니다.**
 
 | 구분 | 주소 |
 |---|---|
@@ -16,9 +16,34 @@
 |---|---|
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | 검증 결과 요약: 자동 테스트, 배포 URL 검증, HTML·스키마 검증, S7·S8 수동 확인, GEO 질문 5개와 LLM 확인 |
 | [docs/verification/production.md](docs/verification/production.md) | 배포 URL 대상 자동 검증 보고서 원본 |
-| [docs/OPERATIONS.md](docs/OPERATIONS.md) | 배포 구성, 환경변수, 재배포, 로그 확인, 롤백, 정보 변경 절차 |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | 배포 구성, 환경변수, 재배포, 로그 확인, 롤백, 정보 변경 절차 (`db:change`) |
 | [AI_WORKFLOW.md](AI_WORKFLOW.md) | AI 활용 기록: 도구, 핵심 프롬프트, 검토 후 수정 사례, 재사용 지침 |
 | [.env.example](.env.example) | 환경변수 이름과 예시 값 (비밀값 없음) |
+
+## 렌더링 방식: 왜 ISR인가
+
+지점 상세는 **ISR**(만든 HTML을 저장해 두고, 데이터가 바뀐 페이지만 다시 만드는 방식)로 만들었습니다. 이 사이트를 실제로 운영한다고 가정하고 골랐습니다.
+
+| 이 사이트의 조건 | 그래서 필요한 것 | SSR (요청마다 생성) | **ISR (저장 + 바뀐 페이지만 재생성)** |
+|---|---|---|---|
+| 모든 방문자에게 같은 지점 정보 | 같은 HTML을 저장해 두고 재사용 | 매 요청 새로 생성 | 저장된 HTML을 CDN에서 응답 |
+| 검색엔진·AI 수집기가 계속 읽어 감 | 트래픽이 늘어도 DB 부하가 늘지 않음 | 요청 1번 = DB 조회 1번 | DB 조회는 재생성할 때만 |
+| 운영시간 같은 정보는 바뀌면 바로 맞아야 함 | 배포 없이 즉시 반영 | 즉시 | 바뀐 지점만 즉시 재생성 (실측 2초 안팎) |
+| 지점 수가 늘 수 있음 (1,000곳 이상) | 지점 하나 고칠 때 다른 페이지는 그대로 | 해당 없음 | 지점별 태그로 그 페이지만 재생성 |
+| DB 장애에도 안내 페이지는 떠야 함 | 마지막 정상 페이지 유지 | 상세 페이지 오류 | 시간 기준 재생성이 실패하면 저장본 유지 |
+
+검색엔진이 읽는 HTML은 두 방식이 같습니다. 둘 다 서버가 완성된 HTML을 보냅니다. 차이는 HTML을 언제 만들고 저장하느냐입니다.
+
+**요청별로 결과가 다른 "내 위치에서 3km" 검색은 ISR로 저장할 수 없습니다.** 그래서 이 검색은 브라우저가 API를 바로 호출합니다.
+
+**ISR의 대가와 대응**
+
+| 대가 | 대응 |
+|---|---|
+| 데이터를 바꾼 뒤 재생성을 요청하지 않으면 옛 정보가 남음 | 변경 명령(`db:change`)이 DB 변경과 재생성 요청을 한 번에 함. 빠져도 1시간 뒤 첫 요청 때 다시 만듦 |
+| 즉시 만료 직후 API·DB가 멈춰 있으면 그 페이지는 오류 (로컬 실측) | 변경 명령이 재생성 직후 바뀐 페이지를 직접 열어 새로 만들고, 실패하면 바로 알림 |
+| 공통 영역(레이아웃)에 자주 바뀌는 데이터가 있으면 전 페이지를 다시 만들어야 함 | 레이아웃에서 API 데이터를 뺌. 데이터 버전·출처는 메인 페이지 하단으로 옮김 |
+| 배포하면 저장된 HTML을 새로 만듦 (Vercel ISR 캐시는 배포 단위) | 지점 10곳은 빌드 때 모두 생성. 수천 곳 이상이면 방문이 많은 지점만 미리 만들고 나머지는 첫 요청 때 생성 |
 
 ## 아키텍처
 
@@ -29,23 +54,26 @@
           ▲ HTTP 드라이버              └─ "/shared" 타입 · 표기 규칙 · MedicalClinic JSON-LD 생성 (데이터 없음)     ← 웹이 사용
           │
    apps/api (NestJS 12, Vercel Function)            apps/web (Next.js 16, Vercel)
-   ClinicRepository → Postgres | JSON              데이터를 갖지 않음. 요청마다 렌더링(SSR)
-   GET /v1/clinics/search   ◀── 브라우저 fetch ───  /             검색 화면 (목록·선택지는 SSR, 검색은 브라우저 → API)
-   GET /v1/clinics/:id      ◀── 서버 fetch ──────  /clinics/c01  상세 (요청마다 API 조회 → HTML + JSON-LD)
-   GET /v1/clinics/:id/nearby ◀ 서버 fetch ──────  /sitemap.xml  (요청마다 API 목록으로 생성)
+   ClinicRepository → Postgres | JSON              데이터를 갖지 않음. API 데이터로 만든 HTML을 저장(ISR)
+   GET /v1/clinics/search   ◀── 브라우저 fetch ───  /             검색 화면 (목록은 ISR, 조건 검색은 브라우저 → API)
+   GET /v1/clinics/:id      ◀── 재생성 때만 ─────  /clinics/c01  상세 (ISR, 태그 clinic:c01)
+   GET /v1/clinics/:id/nearby ◀ 재생성 때만 ─────  /sitemap.xml  (ISR, 태그 clinic-list)
    GET /v1/clinics, /v1/search-options ◀────────  /robots.txt   (정적)
+                                                    /api/revalidate  재생성 요청 (비밀값 필요)
+   scripts/db.mjs change ── SQL 실행 ──▶ DB ── 재생성 요청 ──▶ /api/revalidate
 
    검색엔진·LLM 수집기 ──▶ 상세 HTML (JS 실행 전에도 주소·운영시간·진료과·주차·FAQ·JSON-LD 포함)
 ```
 
 - **검색:** 브라우저가 Nest API를 호출해요. 거리 계산, 필터링, 정렬, 입력 검증은 모두 서버에서 해요. 웹은 결과를 보여 주기만 해요.
-- **상세 페이지(SSR):** 요청이 오면 웹 서버가 API(`/v1/clinics/:id`)를 호출해 HTML과 JSON-LD를 만들어요. 지점을 추가하거나 고쳐도 **웹은 다시 빌드·배포하지 않아요.** 미리 만들어 둔 HTML 파일이 없어서, 지점 수가 늘어도 빌드 시간과 배포 파일이 늘지 않아요.
+- **상세 페이지(ISR):** 빌드할 때 API 목록으로 10개 상세를 미리 만들고 저장해요. 빌드 뒤에 추가된 지점은 첫 요청 때 만들어 저장해요. 지점 정보가 바뀌면 그 지점 태그(`clinic:<slug>`)와 목록 태그(`clinic-list`)만 비워서 그 페이지들만 다시 만들어요. **웹은 다시 빌드·배포하지 않아요.**
+- **재생성 방식:** 데이터를 바꾸는 쪽(`db:change`)이 `/api/revalidate`를 호출해요. 재생성 요청이 빠져도 1시간이 지난 뒤 첫 요청 때 다시 만들어요(안전망). 레이아웃과 페이지, fetch의 재생성 주기를 모두 1시간으로 맞췄어요. Next.js는 이 값들 중 가장 짧은 값을 그 페이지의 주기로 써요.
 - **같은 데이터 보장:** 데이터가 API 한 곳에만 있어요. 웹 번들에는 `clinics.json`이 들어가지 않아요(웹은 데이터 없는 `@upfall/core/shared`만 import하고, 빌드 산출물에 지점 데이터가 없는 것을 확인했어요).
-- **대가:** 상세 페이지가 API에 의존해요. API가 실패하면 상세 페이지는 오류 화면("지점 정보를 불러오지 못했습니다" + 다시 시도, HTTP 500)을 보여 줘요. 트래픽이 커지면 `revalidate`(ISR)나 CDN 캐시로 API 호출을 줄일 수 있어요.
+- **API 장애 때:** 저장된 페이지는 계속 나가요. 저장본이 없는 페이지(새 지점 첫 요청, 즉시 만료 직후)를 만들 때 API가 실패하면 오류 화면("지점 정보를 불러오지 못했습니다" + 다시 시도, HTTP 500)을 보여 줘요.
 - **저장소(DB):** API는 `ClinicRepository` 인터페이스로만 데이터를 읽어요.
   - `DATABASE_URL`이 있으면 `PostgresClinicRepository`(운영), 없으면 `JsonClinicRepository`(저장소의 `clinics.json`, 로컬·테스트용)를 써요.
   - 어느 쪽에서 읽든 같은 `parseDataset`(zod) 검사를 거쳐요. DB에 형식이 깨진 값이 들어가도 API 응답이나 HTML로 나가기 전에 막혀요. DB 자체에도 CHECK 제약(좌표 범위, ID·slug 형식, 여닫는 시간이 함께 있는지)을 걸었어요.
-  - 요청마다 세 쿼리를 읽기 전용 트랜잭션 하나로 보내요(HTTP 왕복 1번). 10건이라 전부 읽고 거리 계산·필터는 core에서 해요.
+  - API 요청마다 세 쿼리를 읽기 전용 트랜잭션 하나로 보내요(HTTP 왕복 1번). 10건이라 전부 읽고 거리 계산·필터는 core에서 해요.
   - `clinics.json`은 이제 운영 원본이 아니라 "DB 초기 시드 + 테스트 기준 데이터"예요. 시드 직후 DB를 읽으면 `clinics.json`과 필드·순서·데이터 버전까지 같은지 테스트로 확인해요.
 - **큐·워커는 없어요:** 데이터를 생성하거나 비동기로 처리하는 작업이 없어서 필요하지 않아요.
 
@@ -62,14 +90,15 @@ apps/api/                 NestJS 검색 API
   src/clinics/repository/ ClinicRepository · PostgresClinicRepository · JsonClinicRepository
   src/serverless.ts       Vercel 함수 진입점 (로컬은 main.ts)
   db/schema.sql           Postgres 스키마 (테이블 4개, CHECK 제약)
-  scripts/db.mjs          migrate · seed --yes · status
+  scripts/db.mjs          migrate · seed --yes · change · revalidate · status (변경 후 웹 재생성까지)
   scripts/build-vercel.mjs  Vercel Build Output API 번들링
   test/clinics.e2e-spec.ts  HTTP 수준 S1-S6 (DATABASE_URL이 있으면 실제 DB로 실행)
   test/postgres.e2e-spec.ts 시드한 DB = clinics.json 대조 (DATABASE_URL 있을 때만)
 apps/web/                 Next.js 웹
   app/page.tsx            검색 화면
-  app/clinics/[slug]/     상세 (SSR, JSON-LD)
-  lib/api.ts              서버 전용 API 클라이언트 (요청 단위 캐시)
+  app/clinics/[slug]/     상세 (ISR, JSON-LD)
+  app/api/revalidate/     재생성 요청 받는 곳 (지점별 또는 전체, 비밀값 필요)
+  lib/api.ts              서버 전용 API 클라이언트 (재생성 태그·주기 정의)
   app/sitemap.ts, robots.ts
   components/SearchPanel.tsx  검색 폼·결과·로딩/오류/결과 없음 상태
 scripts/verify.mjs        배포 URL 대상 검증 (S1-S6, HTML, 메타, JSON-LD, sitemap, GEO 질문)
@@ -99,6 +128,8 @@ npm test                                    # core 단위 테스트 39개 + API 
 # DB 준비와 DB 대상 테스트 (DATABASE_URL 필요)
 npm run db:migrate -w api                   # 스키마 적용 (여러 번 실행해도 안전)
 npm run db:seed -w api -- --yes             # DB를 clinics.json 상태로 맞춤 (직접 고친 값은 사라짐)
+npm run db:change -w api -- --file change.sql --clinic C02   # SQL 실행 + 그 지점 페이지만 재생성 (WEB_URL, REVALIDATE_SECRET 필요)
+npm run db:revalidate -w api -- --all       # DB는 그대로, 웹 페이지만 전체 재생성
 npm run test:e2e -w api                     # S1-S6 + 시드 대조, 실제 DB로 12개
 npm run build                               # core → api → web 순서로 빌드
 
@@ -108,7 +139,7 @@ WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finde
   node scripts/verify.mjs --external --out docs/verification/production.md
 ```
 
-웹은 API가 떠 있어야 페이지가 열려요(SSR). 검증은 `next start`로 띄운 프로덕션 빌드 기준으로 하세요.
+웹은 빌드할 때 API에서 상세 페이지를 미리 만들어요. 그래서 웹을 빌드하기 전에 API를 먼저 띄워 두세요. 검증은 `next start`로 띄운 프로덕션 빌드 기준으로 하세요. 개발 서버(`next dev`)에서는 ISR 저장이 동작하지 않아요.
 
 ## 배포 방법
 
@@ -146,7 +177,7 @@ API를 Vercel 자동 감지(NestJS zero-config)에 맡기지 않은 이유가 �
   - 결과 개수는 `role=status`로 읽어 줘요. 검색 후에는 초점을 결과 제목으로 옮겨요.
 - **반응형:** 모바일 390px에서는 한 열, 데스크톱 1440px에서는 폼(300px, 스크롤 고정)과 결과 두 열로 보여요. 390px에서 가로 스크롤이 생기지 않는 것을 확인했어요.
 - **GEO:**
-  - 상세는 SSR로 초기 HTML에 모든 정보가 들어 있고, 페이지마다 고유한 title, description, canonical이 있어요. `/clinics/C01`처럼 다른 표기로 들어오면 canonical 주소로 308 이동해요.
+  - 상세는 ISR로 저장된 HTML에 모든 정보가 들어 있고, 페이지마다 고유한 title, description, canonical이 있어요. `/clinics/C01`처럼 다른 표기로 들어오면 canonical 주소로 308 이동해요.
   - `sitemap.xml`에는 메인과 상세 10개, 모두 11개 URL이 들어 있어요.
   - `robots.txt`는 크롤링을 허용하고 Sitemap 경로를 알려 줘요.
   - MedicalClinic JSON-LD를 넣었어요.
@@ -240,7 +271,7 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 | 거리 계산은 DB가 아니라 앱(core) | 과제 기준식(구, R=6,371km)과 정확히 같아야 함. PostGIS `geography`는 타원체 기준이라 값이 미세하게 다름. 10건이면 전부 읽어 계산해도 충분 | 지점이 수천 개 이상이면 SQL에서 위경도 범위로 먼저 거르거나 PostGIS(ST_DWithin + GiST 인덱스)로 바꿔야 함 |
 | 저장소 인터페이스 + JSON 대체 구현 | DB 없이도 로컬 실행·단위/HTTP 테스트가 돌고, 테스트가 외부 상태에 흔들리지 않음 | 원본이 둘로 보일 수 있어 역할을 문서로 고정(운영 원본 = DB, JSON = 시드·테스트) |
 | 큐·워커 없음 | 데이터 생성·비동기 작업이 없음 | — |
-| 상세·목록·sitemap은 SSR, 검색은 브라우저에서 API 호출 | 처음에는 SSG였지만, 지점이 늘 때마다 HTML을 미리 만들고 웹까지 재배포해야 하는 문제를 지원자가 지적해 SSR로 바꿈. 데이터가 API 한 곳에만 있게 됨 | 요청마다 API 호출(지연·의존성). 검색 결과 화면은 색인 대상이 아님 (목록 HTML에 10개 지점 링크는 포함) |
+| 상세·목록·sitemap은 ISR, 검색은 브라우저에서 API 호출 | SSG → SSR → ISR 순서로 바꿈. SSG는 지점을 고칠 때마다 웹을 다시 배포해야 했고, SSR은 트래픽만큼 DB를 조회함. 실제 운영(같은 정보를 모두에게, 크롤러가 많이 읽음, 바뀌면 바로 맞아야 함)을 가정하면 바뀐 페이지만 다시 만드는 ISR이 맞음 (위 "왜 ISR인가") | 재생성 요청 경로를 관리해야 함. 즉시 만료 직후 API가 멈춰 있으면 그 페이지는 오류. 검색 결과는 색인 대상이 아님 (목록 HTML에 10개 지점 링크는 포함) |
 | 쿼리 검증을 core의 `parseSearchQuery` 하나로 | Nest Pipe는 이 함수를 감싸기만 함. 규칙이 한곳에 있어 단위 테스트와 HTTP 테스트가 같은 규칙을 봄 | Nest의 class-validator 관례와 다름 |
 | 내과는 JSON-LD `medicalSpecialty`를 생략 | schema.org 열거값에 내과(Internal Medicine)가 없음. 텍스트를 넣으면 검증 오류가 나고, `PrimaryCare`는 같은 뜻이 아님. 진료과 이름은 `knowsAbout`에 텍스트로 넣음 | 피부과·치과만 열거값 사용 |
 | 흑백 디자인, 칩 없음 | 정보 위계를 굵기와 선으로만 표현. 목록 한 줄에 이름·거리·핵심 조건만 | 장식 요소 없음 |
@@ -252,7 +283,8 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 - **Schema.org Validator 자동 호출:** 스크립트의 `--external`로 호출하면 Google이 반복 요청을 차단해요(레이트 리밋, reCAPTCHA). 차단되면 실패가 아니라 SKIP으로 기록해요. 그래서 진료과 유형별 4개 페이지(C01·C02·C04·C08)를 브라우저 UI로 검증했어요. 모두 오류 0개, 경고 0개예요.
 - **DB 변경 이력:** 운영 중 DB를 직접 고치면 Git에 이력이 남지 않아요. 관리자 화면이나 변경 로그 테이블은 만들지 않았어요(과제 범위 밖). Neon의 시점 복구(PITR)로 되돌릴 수는 있어요.
 - **마이그레이션 도구 없음:** `schema.sql` 하나를 여러 번 실행해도 안전하게 만들었지만, 컬럼 변경·이력 관리는 수동이에요. 스키마가 자주 바뀌면 마이그레이션 도구(Drizzle Kit, Prisma Migrate 등)를 붙여야 해요.
-- **SSR 캐시 없음:** 요청마다 API를 호출해요. 데모 규모에서는 문제없지만 운영 트래픽에서는 ISR(`revalidate`)이나 CDN 캐시를 붙여야 해요.
+- **재생성 요청은 스크립트로만 해요:** 관리자 화면이 없어서 `db:change`가 DB 변경과 재생성을 함께 해요. SQL 편집기에서 DB를 직접 고치면 재생성이 빠져서 최대 1시간 늦게 반영돼요. 이때는 `db:revalidate`를 따로 실행해요. 실제 운영이라면 관리자 화면의 저장 처리가 재생성을 호출하게 만들어요.
+- **"가까운 지점" 목록:** 다른 지점의 이름과 거리를 보여 줘서 지점 하나 단위로 다시 만들 수 없어요. 지점 이름이나 위치가 바뀌면 `--all`로 전체를 다시 만들어요. 그 밖에는 1시간 안전망으로 갱신돼요.
 - **Preview 배포:** API의 CORS가 운영 웹 주소만 허용해서, Vercel Preview URL의 웹에서는 검색 API 호출이 막혀요.
 - **선택 항목:** 지도와 영문 페이지는 구현하지 않았어요. 검색 조건 URL 공유는 구현했어요.
 - **운영 수준 보호:** API 레이트 리밋과 캐시 헤더 조정은 하지 않았어요. 필요하면 Vercel Firewall 규칙으로 추가할 수 있어요.
