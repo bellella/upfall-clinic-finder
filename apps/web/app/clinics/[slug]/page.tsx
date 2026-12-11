@@ -9,13 +9,25 @@ import {
   regionText,
   saturdayText,
 } from '@upfall/core/shared';
-import { getClinic, getNearby } from '@/lib/api';
+import { getClinic, getClinics, getNearby } from '@/lib/api';
 import { absoluteUrl } from '@/lib/site';
 
 /**
- * 요청 시점에 API에서 지점을 받아 HTML을 만든다(SSR).
- * 지점이 추가·변경돼도 웹은 다시 빌드하지 않는다. API에 없는 지점은 404.
+ * ISR: 만든 HTML을 저장해 두고 그 지점 데이터가 바뀔 때만 다시 만든다.
+ * - 빌드할 때 API의 지점 목록으로 상세 페이지를 미리 만든다.
+ * - 빌드 뒤에 추가된 지점은 첫 요청 때 만들어 저장한다(dynamicParams).
+ * - 지점 정보를 고치면 /api/revalidate가 이 지점 태그(clinic:<slug>)만 비운다. 다른 지점 페이지는 그대로다.
+ * - 안전망: 재생성 호출이 빠져도 1시간이 지난 뒤 첫 요청 때 다시 만든다.
+ * API에 없는 지점은 404.
  */
+export const revalidate = 3600;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  // 빌드 중 API가 응답하지 않아도 배포는 되게 한다. 그때는 첫 요청 때 만든다.
+  const list = await getClinics().catch(() => null);
+  return list?.results.map((c) => ({ slug: c.slug })) ?? [];
+}
 
 type Params = { params: Promise<{ slug: string }> };
 

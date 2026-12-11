@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 import { getClinics } from '@/lib/api';
 import { absoluteUrl, siteUrl } from '@/lib/site';
 
-/** 요청 시점에 API의 지점 목록으로 만든다. 지점이 추가되면 웹 재배포 없이 반영된다. */
-export const dynamic = 'force-dynamic';
+/** API의 지점 목록으로 만들고 캐시한다(ISR). 지점이 추가되면 재생성 시 웹 재배포 없이 반영된다. */
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { results } = await getClinics();

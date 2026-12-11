@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
-import { getSearchOptions } from '@/lib/api';
 import { DEMO_NOTICE, isIndexable, SITE_NAME, siteUrl } from '@/lib/site';
 import './globals.css';
 
-/** 모든 페이지를 요청 시점에 렌더링한다(SSR). 데이터는 Nest API에서 받는다. */
-export const dynamic = 'force-dynamic';
-
+/**
+ * 레이아웃에는 API 데이터를 두지 않는다. 모든 페이지가 레이아웃을 공유하므로,
+ * 여기에 지점 데이터(예: 데이터 버전)가 있으면 지점 하나만 바뀌어도 전 페이지를 다시 만들어야 한다.
+ */
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: `${SITE_NAME} 지점 찾기 (과제용 가상)`, template: `%s | ${SITE_NAME} (가상)` },
@@ -16,21 +16,6 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#ffffff' };
-
-async function DataFooter() {
-  // 푸터 정보는 부가 정보라 API가 실패해도 페이지 전체를 막지 않는다.
-  const options = await getSearchOptions().catch(() => null);
-  if (!options) return null;
-  const { dataset, dataVersion } = options;
-  return (
-    <>
-      <p>
-        데이터: {dataset.source} · 기준일 {dataset.updatedAt} · 버전 {dataVersion}
-      </p>
-      <p>{dataset.notice}</p>
-    </>
-  );
-}
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -54,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </main>
         <footer className="site-footer">
           <div className="container">
-            <DataFooter />
+            <p>{SITE_NAME} (과제용 가상 의료기관)</p>
           </div>
         </footer>
       </body>

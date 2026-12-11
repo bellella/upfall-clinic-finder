@@ -412,3 +412,15 @@ select {
     top: 24px;
   }
 }
+
+/* 메인 하단 데이터 정보 (출처·기준일·버전) */
+.data-info {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.data-info p {
+  margin: 0;
+}

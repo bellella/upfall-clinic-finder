@@ -142,17 +142,28 @@ for (const c of clinics) {
     missing.length ? `누락: ${missing.join(' | ')}` : `HTTP ${res.status}`,
   );
   if (c.id === 'C01') {
-    const cc = res.headers.get('cache-control') ?? '';
+    // 같은 페이지를 한 번 더 요청해 저장된 HTML(ISR)이 나가는지 확인한다
+    const again = await get(`${WEB}/clinics/${c.slug}`);
+    const vc = again.res.headers.get('x-vercel-cache') ?? '';
+    const nc = again.res.headers.get('x-nextjs-cache') ?? '';
     check(
-      'SSR',
+      'ISR',
       c.id,
-      '상세는 요청 시점 렌더링(SSR), 정적 사전 생성 아님',
-      /no-store/.test(cc) && !res.headers.get('x-nextjs-prerender'),
-      `cache-control: ${cc}`,
+      '상세는 저장된 HTML로 응답 (ISR 캐시 적중)',
+      /HIT|STALE|PRERENDER/.test(vc) || /HIT|STALE/.test(nc),
+      `x-vercel-cache: ${vc || '-'}, x-nextjs-cache: ${nc || '-'}`,
+    );
+    const rv = await fetch(`${WEB}/api/revalidate`, { method: 'POST', body: '{"all":true}' });
+    check(
+      'ISR',
+      'REVALIDATE',
+      '재생성 주소는 비밀값 없이 호출하면 거부',
+      rv.status === 401 || rv.status === 503,
+      `HTTP ${rv.status}`,
     );
     const alt = await get(`${WEB}/clinics/${c.id}`);
     check(
-      'SSR',
+      'ISR',
       c.id,
       '대문자 ID 주소는 canonical slug로 308 이동',
       alt.res.status === 308 && (alt.res.headers.get('location') ?? '').endsWith(`/clinics/${c.slug}`),
