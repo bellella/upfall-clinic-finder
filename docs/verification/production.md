@@ -1,9 +1,9 @@
 # 자동 검증 결과
 
-- 실행 시각: 2026-12-11T16:21:20.875Z
+- 실행 시각: 2026-12-11T16:34:00.928Z
 - WEB: https://upfall-democlinic.vercel.app
 - API: https://upfall-clinic-finder-api.vercel.app
-- 결과: **62/62 통과**
+- 결과: **63/63 통과**
 - 명령: `WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finder-api.vercel.app node scripts/verify.mjs`
 
 | 구분 | ID | 항목 | 결과 | 비고 |
@@ -62,7 +62,8 @@
 | HTML | HOME | 목록 페이지 초기 HTML에 10개 지점 링크·검색 폼 | PASS | HTTP 200 |
 | META | HOME | 가상기관 고지 + noindex | PASS | X-Robots-Tag: noindex, follow |
 | META | HOME | 메인 canonical = sitemap 메인 URL | PASS | canonical=https://upfall-democlinic.vercel.app |
-| DATA | VERSION | 웹과 API가 같은 원본 데이터 버전 | PASS | web=1.0+2155f886, api=1.0+2155f886 |
+| DATA | SOURCE | API 데이터 저장소 = postgres | PASS | dataSource=postgres |
+| DATA | VERSION | 웹 = API = 시드(clinics.json) 데이터 버전 | PASS | web=1.0+2155f886, api=1.0+2155f886, seed=1.0+2155f886 |
 | DISCOVERY | sitemap | sitemap.xml = 메인 + 상세 10개 | PASS | 11개 URL |
 | DISCOVERY | robots | robots.txt 접근 가능 + Sitemap 경로 | PASS | User-Agent: * ⏎ Allow: / ⏎  ⏎ Sitemap: https://upfall-democlinic.vercel.app/sitemap.xml ⏎  |
 | GEO | G1 | 강남점은 평일 몇 시부터 몇 시까지 운영하나요? → 09:00-18:00 | PASS | https://upfall-democlinic.vercel.app/clinics/c01 |

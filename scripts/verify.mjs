@@ -12,6 +12,7 @@ import path from 'node:path';
 import {
   buildMedicalClinicJsonLd,
   clinics,
+  dataVersion as seedVersion,
   formatRange,
   parkingText,
   regionText,
@@ -238,8 +239,8 @@ check('META', 'ALL', '상세 10개 title이 모두 다름', titles.size === clin
     'DATA',
     'VERSION',
     '웹 = API = 시드(clinics.json) 데이터 버전',
-    version && version === health?.dataVersion,
-    `web=${version}, api=${health?.dataVersion}`,
+    version && version === health?.dataVersion && version === seedVersion,
+    `web=${version}, api=${health?.dataVersion}, seed=${seedVersion}`,
   );
 }
 

@@ -11,19 +11,21 @@
 | Build Command | `npm run build` (prebuild: core 빌드) | `npm run build:vercel` (core → nest build → esbuild 번들 → `.vercel/output`) |
 | 런타임 | Next 서버(SSR, 요청마다 API 조회). robots.txt만 정적 | Vercel Function, Node.js 24.x, 단일 함수 `index` (모든 경로 → Nest) |
 | Node 버전 | 24.x (`engines`, 프로젝트 설정) | 24.x |
+| 데이터 | — (API에서 받음) | Neon Postgres `upfall-clinic-db` (Free, Washington D.C. iad1, 함수와 같은 리전). Vercel Marketplace 연동 |
 | HTTPS | Vercel 자동 인증서, HSTS(`max-age=63072000; includeSubDomains; preload`) | 같음 |
 
 설정은 저장소 안에 있습니다. API는 `apps/api/vercel.json`과 `apps/api/scripts/build-vercel.mjs`, 웹은 Next.js 기본 설정과 `apps/web/next.config.ts`(noindex 헤더)입니다. Vercel 대시보드에서 직접 바꾼 값은 Root Directory, Node 버전, 환경변수뿐입니다.
 
 ## 환경변수
 
-실제 값은 Vercel 프로젝트 Settings > Environment Variables(Production, Preview)에 있습니다. 이 서비스에는 API 키·토큰 같은 비밀값이 없습니다. 비밀값이 생기면 Vercel의 Sensitive 변수로 넣고, `.env`는 커밋하지 않습니다(`.gitignore` 처리).
+실제 값은 Vercel 프로젝트 Settings > Environment Variables(Production, Preview)에 있습니다. 비밀값은 `DATABASE_URL` 하나입니다. Neon 연동이 API 프로젝트에 **Sensitive** 변수로 넣었고, Sensitive 변수는 대시보드·`vercel env pull`로도 값을 다시 볼 수 없습니다. 로컬에서 필요하면 Vercel Storage > upfall-clinic-db > Quickstart의 "Show secret"이나 Neon 콘솔에서 확인합니다. `.env`는 커밋하지 않습니다(`.gitignore` 처리).
 
 | 프로젝트 | 변수 | 운영 값 | 설명 |
 |---|---|---|---|
 | 웹 | `NEXT_PUBLIC_SITE_URL` | `https://upfall-democlinic.vercel.app` | canonical, sitemap, JSON-LD `url`의 기준 주소. `NEXT_PUBLIC_` 변수는 빌드 시점에 고정되므로 **바꾸면 웹을 재배포해야 합니다** |
 | 웹 | `NEXT_PUBLIC_API_BASE_URL` | `https://upfall-clinic-finder-api.vercel.app` | 브라우저가 호출할 검색 API |
 | 웹 | `SITE_INDEXABLE` | `false` | `false`면 `<meta name="robots" content="noindex, follow">`와 `X-Robots-Tag` 적용 |
+| API | `DATABASE_URL` | (Sensitive, Neon 연동이 주입) | Postgres 연결 문자열. 없으면 `clinics.json`으로 동작 |
 | API | `CORS_ORIGINS` | `https://upfall-democlinic.vercel.app,https://upfall-clinic-finder-eight.vercel.app` | 검색 API를 호출할 수 있는 웹 출처(쉼표 구분) |
 
 ## 재배포
@@ -40,7 +42,8 @@ VERCEL_ORG_ID=<team id> VERCEL_PROJECT_ID=<web project id> vercel deploy --prod
 
 - ID는 Vercel 대시보드 Settings > General에서 확인합니다. 루트에서 `vercel link`로 연결하면 생략할 수 있습니다.
 - 두 프로젝트 모두 Root Directory가 설정되어 있어서, 루트에서 실행하면 저장소 전체가 올라가고 각 프로젝트의 하위 폴더 기준으로 빌드됩니다.
-- **데이터만 바꿨을 때는 API만 배포합니다.** 웹은 요청마다 API에서 데이터를 받으므로(SSR) 다시 배포할 필요가 없습니다. 웹 코드(화면·문구)를 바꿨을 때만 웹을 배포합니다.
+- **데이터 변경에는 배포가 필요 없습니다.** DB를 고치면 API와 웹(SSR)이 다음 요청부터 새 값을 씁니다. 배포는 코드를 바꿨을 때만 합니다(API 코드 → API, 화면·문구 → 웹).
+- **스키마를 바꿨을 때:** `db/schema.sql`을 고치고 `DATABASE_URL=... npm run db:migrate -w api`를 **API 배포 전에** 실행합니다.
 
 **Git 연동으로 배포하기** (저장소를 연결했을 때)
 
@@ -54,7 +57,7 @@ WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finde
   node scripts/verify.mjs --out docs/verification/production.md
 ```
 
-62개 항목이 모두 PASS인지 봅니다. `SSR` 항목은 상세가 요청 시점에 렌더링되는지(`Cache-Control: no-store`), `DATA VERSION` 항목은 웹 푸터와 API `/health`의 `dataVersion`이 같은지 확인합니다.
+63개 항목이 모두 PASS인지 봅니다. `DATA SOURCE` 항목은 운영 API가 Postgres를 읽는지 확인합니다. 이 스크립트의 기대값은 시드(`clinics.json`) 상태 기준이라, DB를 일부러 고친 뒤에는 그 지점 항목이 FAIL로 나옵니다. `SSR` 항목은 상세가 요청 시점에 렌더링되는지(`Cache-Control: no-store`), `DATA VERSION` 항목은 웹 푸터와 API `/health`의 `dataVersion`이 같은지 확인합니다.
 
 ## 로그 확인
 
@@ -87,27 +90,53 @@ WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finde
 | CLI | `vercel rollback <이전 deployment-url>` 또는 `vercel promote <deployment-url>` |
 | 코드를 되돌려야 함 | `git revert <커밋>` → 재배포. 롤백은 임시 조치이고, 원인 커밋을 되돌린 뒤 다시 배포해 기록을 맞춥니다 |
 
-데이터 변경을 롤백할 때는 **API 배포만** 되돌리면 됩니다. 웹은 다음 요청부터 되돌린 데이터를 보여 줍니다. API 응답 형태를 바꾼 배포라면 웹도 같은 시점의 배포로 함께 되돌립니다.
+**코드 롤백은 데이터를 되돌리지 않습니다.** 데이터는 DB에 있어서 배포를 되돌려도 그대로입니다.
+
+| 데이터 상황 | 방법 |
+|---|---|
+| 잘못 고친 값 몇 개 | 같은 SQL로 바로잡습니다 (아래 "정보 변경 절차") |
+| 과제 공통 데이터 상태로 되돌리기 | `DATABASE_URL=... npm run db:seed -w api -- --yes` (DB를 `clinics.json`과 똑같이 맞춤) |
+| 특정 시점으로 되돌리기 | Neon 콘솔 > Branches > Restore (시점 복구, Free 플랜은 최근 기간만) |
 
 ## 정보 변경 절차 (예: 지점 운영시간 변경)
 
-1. `packages/core/src/data/clinics.json`에서 해당 지점의 값을 고칩니다.
-   - 운영시간을 바꾸면 같은 지점의 FAQ 답변 문장도 함께 고칩니다. FAQ는 별도 문장이라 자동으로 바뀌지 않습니다.
-   - `updatedAt`을 변경일로 바꿉니다.
-2. `npm test`를 실행합니다.
-   - 형식 오류(시간 `HH:MM`, 좌표 범위, FAQ 3개)는 데이터 스키마 검사에서 실패합니다.
-   - 운영시간·주차와 FAQ 문장이 어긋나면 `data-consistency.test.ts`가 실패합니다.
-   - 좌표나 진료과를 바꿔 공통 검색 사례 S1~S4의 기대값이 달라지면 해당 사례가 실패합니다. 과제 공통 사례이므로 기대값을 임의로 고치지 않습니다.
-3. 로컬에서 확인합니다: API를 다시 빌드해 띄우면(`npm run build -w api && node apps/api/dist/main.js`) 이미 떠 있는 웹을 다시 빌드하지 않아도 상세 페이지, JSON-LD, sitemap `lastmod`에 새 값이 나옵니다.
-4. **API만** 재배포하고 검증 스크립트를 실행합니다.
+데이터는 DB에 있으므로 **SQL 한 번이면 끝나고 배포가 필요 없습니다.** Vercel Storage > upfall-clinic-db > Query(또는 Neon SQL Editor, `psql`)에서 실행합니다.
 
-한 파일을 고치고 API만 배포하면 화면, 검색 결과, JSON-LD, sitemap이 함께 바뀌는 구조입니다. 실제로 로컬에서 역삼점 평일 시간을 10:00-19:00 → 09:00-18:00으로 바꾸고 API만 다시 띄웠을 때, 웹을 다시 빌드하지 않고도 상세 HTML·JSON-LD·데이터 버전이 바뀌는 것을 확인했습니다(확인 후 원래 값으로 되돌림). 운영시간 표기(`09:00-18:00`)와 주차 문구는 `packages/core/src/format.ts` 한곳에서 정합니다.
+```sql
+-- 역삼점(C02) 평일 10:00-19:00 → 09:00-18:00. FAQ 문장도 같은 트랜잭션에서 함께 고친다.
+BEGIN;
+UPDATE clinics SET weekday_opens = '09:00', weekday_closes = '18:00', updated_at = CURRENT_DATE WHERE id = 'C02';
+UPDATE clinic_faqs SET answer = '월요일부터 금요일까지 09:00-18:00입니다.' WHERE clinic_id = 'C02' AND position = 1;
+COMMIT;
+```
+
+| 바꿀 정보 | 테이블·열 |
+|---|---|
+| 운영시간 | `clinics.weekday_*`, `saturday_*`, `sunday_*` (휴무면 opens·closes 둘 다 NULL) + `clinic_faqs` 1·2번 답변 |
+| 주차 | `clinics.parking` + `clinic_faqs` 3번 답변 (`주차가 가능합니다.` / `전용 주차 공간이 없습니다.`) |
+| 이름·주소 | `clinics.name`, `address_display`, `city`, `district` |
+| 진료과 | `clinics.specialty` (검색 선택지는 DB 값에서 자동으로 만들어짐) |
+| 새 지점 | `clinics` INSERT + `clinic_faqs` 3행 INSERT. 상세 페이지·sitemap·검색에 바로 나옴 |
+| 기준 위치 | `presets` |
+
+확인 방법은 다음과 같습니다.
+
+1. `curl https://upfall-clinic-finder-api.vercel.app/v1/clinics/C02`로 API 값을 봅니다.
+2. https://upfall-democlinic.vercel.app/clinics/c02 의 "페이지 소스 보기"에서 HTML과 JSON-LD에 새 값이 있는지 봅니다.
+3. `/health`의 `dataVersion`이 바뀌었는지 봅니다.
+
+**주의할 점**
+- FAQ는 별도 문장이라 운영시간·주차를 바꿀 때 함께 고쳐야 합니다. 저장소 테스트(`data-consistency.test.ts`)는 `clinics.json`만 검사하므로, DB를 직접 고칠 때는 이 규칙을 사람이 지켜야 합니다.
+- DB에 형식이 틀린 값(예: 시간 `9시`)은 CHECK 제약과 `time` 타입이 거부합니다. 통과하더라도 API가 `parseDataset` 검사에서 막아 500을 돌려주고, 잘못된 값이 화면에 나가지 않습니다.
+- 운영 중 고친 값을 저장소에도 남기고 싶다면 `clinics.json`도 같이 고쳐 커밋합니다. `db:seed`를 실행하면 DB가 `clinics.json` 상태로 덮어써지므로 주의합니다.
+
+운영 환경에서 실제로 위 SQL로 역삼점 평일 시간을 바꿨을 때, 배포 없이 상세 HTML(`평일 (월-금) 09:00-18:00`), JSON-LD, API 응답이 바로 바뀌는 것을 확인했습니다. 확인 후 `db:seed --yes`로 되돌렸습니다(2026-12-12).
 
 ## 운영 전환 (noindex 해제)
 
 데모는 가상기관이므로 색인되면 안 됩니다. 실제 서비스로 전환할 때는 아래 순서를 따릅니다.
 
-1. `clinics.json`의 모든 정보(이름, 주소, 좌표, 운영시간, 진료과, 주차, FAQ)를 검증된 실정보로 교체하고, 출처와 기준일을 실제 값으로 바꿉니다.
+1. DB의 모든 정보(이름, 주소, 좌표, 운영시간, 진료과, 주차, FAQ)를 검증된 실정보로 교체하고, 출처와 기준일을 실제 값으로 바꿉니다. 운영 DB에서는 `db:seed`를 쓰지 않습니다.
 2. 상단의 가상기관 고지(`DEMO_NOTICE`)와 이름의 "(가상)" 표기를 제거합니다.
 3. 실제 도메인을 연결하고 `NEXT_PUBLIC_SITE_URL`을 바꿉니다. `CORS_ORIGINS`에도 새 도메인을 넣습니다.
 4. 웹 프로젝트의 `SITE_INDEXABLE=true`로 바꾸고 재배포합니다. meta robots와 `X-Robots-Tag`가 함께 풀립니다.

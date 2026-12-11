@@ -1,12 +1,12 @@
 # 업폴 데모클리닉 지점 찾기 (과제용 가상 의료기관)
 
-가상 의료기관 10개 지점을 현재 위치나 기준 위치(강남·서울역·홍대)에서 반경·진료과·토요일 운영 조건으로 찾는 사이트입니다. 지점마다 고정 URL 상세 페이지가 있습니다. 데이터는 Nest API만 갖고 있고, 웹은 요청이 올 때마다 API에서 받아 HTML을 만듭니다(SSR). 그래서 사용자 화면, 검색 결과, 검색엔진·AI가 읽는 HTML과 JSON-LD가 모두 같은 원본(`packages/core/src/data/clinics.json`)에서 나옵니다.
+가상 의료기관 10개 지점을 현재 위치나 기준 위치(강남·서울역·홍대)에서 반경·진료과·토요일 운영 조건으로 찾는 사이트입니다. 지점마다 고정 URL 상세 페이지가 있습니다. 운영 데이터는 **Postgres(Neon)** 에 있고, Nest API만 DB를 읽습니다. 웹은 요청이 올 때마다 API에서 받아 HTML을 만듭니다(SSR). 그래서 사용자 화면, 검색 결과, 검색엔진·AI가 읽는 HTML과 JSON-LD가 모두 같은 DB에서 나오고, **DB를 고치면 배포 없이 바로 반영됩니다.**
 
 | 구분 | 주소 |
 |---|---|
 | 웹 | https://upfall-democlinic.vercel.app |
 | 검색 API | https://upfall-clinic-finder-api.vercel.app |
-| API 상태 확인 | https://upfall-clinic-finder-api.vercel.app/health |
+| API 상태 확인 | https://upfall-clinic-finder-api.vercel.app/health (`dataSource: postgres`, 데이터 버전) |
 
 > 모든 기관·주소·운영시간은 가상 데이터입니다. 데모는 의도적으로 `noindex` 상태입니다. 운영으로 전환하는 방법은 [docs/OPERATIONS.md](docs/OPERATIONS.md#운영-전환-noindex-해제)에 있습니다.
 
@@ -23,12 +23,13 @@
 ## 아키텍처
 
 ```
-   packages/core (@upfall/core)
-   ├─ "."      clinics.json(단일 원본) · 스키마 검사(zod) · 거리(Haversine) · 필터/정렬 · 쿼리 검증   ← API만 사용
-   └─ "/shared" 타입 · 표기 규칙(운영시간·주차 문구) · MedicalClinic JSON-LD 생성 (데이터 없음)       ← 웹이 사용
-
+   Neon Postgres (운영 원본)          packages/core (@upfall/core)
+   clinics · clinic_faqs ·             ├─ "."       데이터 형식 검사(zod) · 거리(Haversine) · 필터/정렬 · 쿼리 검증
+   presets · dataset_meta              │            + clinics.json (DB 초기 시드 · 테스트 기준 · DB 없는 로컬용)   ← API가 사용
+          ▲ HTTP 드라이버              └─ "/shared" 타입 · 표기 규칙 · MedicalClinic JSON-LD 생성 (데이터 없음)     ← 웹이 사용
+          │
    apps/api (NestJS 12, Vercel Function)            apps/web (Next.js 16, Vercel)
-   데이터를 가진 유일한 곳                            데이터를 갖지 않음. 요청마다 렌더링(SSR)
+   ClinicRepository → Postgres | JSON              데이터를 갖지 않음. 요청마다 렌더링(SSR)
    GET /v1/clinics/search   ◀── 브라우저 fetch ───  /             검색 화면 (목록·선택지는 SSR, 검색은 브라우저 → API)
    GET /v1/clinics/:id      ◀── 서버 fetch ──────  /clinics/c01  상세 (요청마다 API 조회 → HTML + JSON-LD)
    GET /v1/clinics/:id/nearby ◀ 서버 fetch ──────  /sitemap.xml  (요청마다 API 목록으로 생성)
@@ -41,21 +42,30 @@
 - **상세 페이지(SSR):** 요청이 오면 웹 서버가 API(`/v1/clinics/:id`)를 호출해 HTML과 JSON-LD를 만들어요. 지점을 추가하거나 고쳐도 **웹은 다시 빌드·배포하지 않아요.** 미리 만들어 둔 HTML 파일이 없어서, 지점 수가 늘어도 빌드 시간과 배포 파일이 늘지 않아요.
 - **같은 데이터 보장:** 데이터가 API 한 곳에만 있어요. 웹 번들에는 `clinics.json`이 들어가지 않아요(웹은 데이터 없는 `@upfall/core/shared`만 import하고, 빌드 산출물에 지점 데이터가 없는 것을 확인했어요).
 - **대가:** 상세 페이지가 API에 의존해요. API가 실패하면 상세 페이지는 오류 화면("지점 정보를 불러오지 못했습니다" + 다시 시도, HTTP 500)을 보여 줘요. 트래픽이 커지면 `revalidate`(ISR)나 CDN 캐시로 API 호출을 줄일 수 있어요.
-- **저장소:** 쓰기 기능이 없는 10건이라 DB와 큐를 두지 않았어요. JSON은 import 시점에 zod로 검사해서, 형식이 깨지면 빌드와 테스트가 실패해요.
+- **저장소(DB):** API는 `ClinicRepository` 인터페이스로만 데이터를 읽어요.
+  - `DATABASE_URL`이 있으면 `PostgresClinicRepository`(운영), 없으면 `JsonClinicRepository`(저장소의 `clinics.json`, 로컬·테스트용)를 써요.
+  - 어느 쪽에서 읽든 같은 `parseDataset`(zod) 검사를 거쳐요. DB에 형식이 깨진 값이 들어가도 API 응답이나 HTML로 나가기 전에 막혀요. DB 자체에도 CHECK 제약(좌표 범위, ID·slug 형식, 여닫는 시간이 함께 있는지)을 걸었어요.
+  - 요청마다 세 쿼리를 읽기 전용 트랜잭션 하나로 보내요(HTTP 왕복 1번). 10건이라 전부 읽고 거리 계산·필터는 core에서 해요.
+  - `clinics.json`은 이제 운영 원본이 아니라 "DB 초기 시드 + 테스트 기준 데이터"예요. 시드 직후 DB를 읽으면 `clinics.json`과 필드·순서·데이터 버전까지 같은지 테스트로 확인해요.
+- **큐·워커는 없어요:** 데이터를 생성하거나 비동기로 처리하는 작업이 없어서 필요하지 않아요.
 
 ### 폴더 구조
 
 ```
 packages/core/            단일 원본 데이터와 도메인 로직 (프레임워크 무관)
-  src/data/clinics.json   과제 공통 데이터 (그대로 사용)
+  src/data/clinics.json   과제 공통 데이터 (그대로 사용). DB 초기 시드·테스트 기준
   src/{data,geo,search,query,format,jsonld}.ts
   test/                   S1-S6 사례, JSON-LD·데이터 일관성 테스트 (cases.json 포함)
 apps/api/                 NestJS 검색 API
   src/clinics/            controller · service · SearchQueryPipe
   src/common/             전역 예외 필터(스택 미노출) · 요청 로그
+  src/clinics/repository/ ClinicRepository · PostgresClinicRepository · JsonClinicRepository
   src/serverless.ts       Vercel 함수 진입점 (로컬은 main.ts)
+  db/schema.sql           Postgres 스키마 (테이블 4개, CHECK 제약)
+  scripts/db.mjs          migrate · seed --yes · status
   scripts/build-vercel.mjs  Vercel Build Output API 번들링
-  test/clinics.e2e-spec.ts  HTTP 수준 S1-S6
+  test/clinics.e2e-spec.ts  HTTP 수준 S1-S6 (DATABASE_URL이 있으면 실제 DB로 실행)
+  test/postgres.e2e-spec.ts 시드한 DB = clinics.json 대조 (DATABASE_URL 있을 때만)
 apps/web/                 Next.js 웹
   app/page.tsx            검색 화면
   app/clinics/[slug]/     상세 (SSR, JSON-LD)
@@ -72,10 +82,10 @@ Node 24, npm 10 이상이 필요해요.
 
 ```bash
 npm install
-cp .env.example .env            # 값은 기본값 그대로 써도 로컬 실행 가능
 
 # 터미널 1: API (http://localhost:4000)
-npm run dev:api
+npm run dev:api                 # DATABASE_URL이 없으면 clinics.json을 읽음 (DB 없이 바로 실행 가능)
+# 실제 DB로 띄우려면: export DATABASE_URL='postgresql://...' 후 실행
 
 # 터미널 2: 웹 (http://localhost:3000)
 npm run dev:web
@@ -84,7 +94,12 @@ npm run dev:web
 테스트와 검증 명령이에요.
 
 ```bash
-npm test                                    # core 단위 테스트 39개 + API e2e 11개
+npm test                                    # core 단위 테스트 39개 + API e2e 11개 (DB 없이)
+
+# DB 준비와 DB 대상 테스트 (DATABASE_URL 필요)
+npm run db:migrate -w api                   # 스키마 적용 (여러 번 실행해도 안전)
+npm run db:seed -w api -- --yes             # DB를 clinics.json 상태로 맞춤 (직접 고친 값은 사라짐)
+npm run test:e2e -w api                     # S1-S6 + 시드 대조, 실제 DB로 12개
 npm run build                               # core → api → web 순서로 빌드
 
 # 실행 중인 서버(로컬 또는 배포)를 대상으로 한 검증
@@ -103,6 +118,7 @@ Vercel 프로젝트 2개가 한 저장소를 씁니다. 환경변수, 재배포,
 |---|---|---|---|
 | `upfall-clinic-finder` (웹) | `apps/web` | 없음 (Next.js 자동 감지) | `npm run build` (prebuild로 core 빌드) |
 | `upfall-clinic-finder-api` (API) | `apps/api` | `apps/api/vercel.json` | `npm run build:vercel` → `.vercel/output` (Build Output API) |
+| Neon Postgres `upfall-clinic-db` | Vercel Marketplace 연동 (Free, iad1) | `apps/api/db/schema.sql` | API 프로젝트에 `DATABASE_URL`(Sensitive)이 자동 주입됨 |
 
 ```bash
 npm i -g vercel && vercel login
@@ -198,7 +214,7 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 | `GET /v1/clinics/:id/nearby?limit=3` | 가까운 다른 지점(자기 자신 제외, 거리순). `limit` 1~9, 기본 3 |
 | `GET /v1/clinics` | 전체 지점 목록 (ID 순) |
 | `GET /v1/search-options` | 기준 위치 3곳, 반경 선택지, 진료과 목록, 기본 반경, 데이터 출처·기준일 |
-| `GET /health` | `{ status, dataVersion, clinicCount }` |
+| `GET /health` | `{ status, dataSource, dataVersion, clinicCount }`. DB까지 실제로 읽어 보고, DB가 응답하지 않으면 500 |
 
 ### 오류 응답
 
@@ -220,7 +236,10 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 |---|---|---|
 | API를 NestJS로 분리 (지원자 결정) | 검색 로직을 독립 서비스로 운영·확장할 수 있는 구조를 보여 주려고 | 배포 대상이 2개라 CORS와 배포 문서가 늘어남 |
 | 도메인 로직을 `@upfall/core`로 분리 | 분리하더라도 데이터와 규칙은 한곳에 두기 위해. API·상세 HTML·JSON-LD·sitemap이 같은 함수와 데이터를 씀 | 빌드 순서가 생김 (core 먼저, prebuild로 자동 처리) |
-| DB·큐 없음, JSON 원본 | 읽기 전용 10건. 실시간 생성이나 비동기 작업이 없음 | 데이터를 바꾸면 API만 재배포 (웹은 그대로). DB로 옮기면 재배포도 필요 없음. core의 `data.ts`만 바꾸면 됨 |
+| 운영 데이터는 Neon Postgres, ORM 없이 SQL | 지원자가 DB 이전을 결정. 운영팀이 수시로 정보를 고치는 상황을 가정하면 배포 없이 반영되는 DB가 맞음. Neon은 Vercel 연동·무료이고, 서버리스 함수에 맞는 HTTP 드라이버가 있음. 테이블 4개·읽기 쿼리 1묶음이라 ORM 이득이 적고, 단일 번들 배포에 추가 설정이 필요 없는 쪽을 택함 | DB 장애 시 API·상세 페이지가 함께 실패. 비밀값(`DATABASE_URL`) 관리가 생김. 마이그레이션 도구 없이 `schema.sql`(IF NOT EXISTS)로 관리하므로 컬럼 변경은 수동 SQL |
+| 거리 계산은 DB가 아니라 앱(core) | 과제 기준식(구, R=6,371km)과 정확히 같아야 함. PostGIS `geography`는 타원체 기준이라 값이 미세하게 다름. 10건이면 전부 읽어 계산해도 충분 | 지점이 수천 개 이상이면 SQL에서 위경도 범위로 먼저 거르거나 PostGIS(ST_DWithin + GiST 인덱스)로 바꿔야 함 |
+| 저장소 인터페이스 + JSON 대체 구현 | DB 없이도 로컬 실행·단위/HTTP 테스트가 돌고, 테스트가 외부 상태에 흔들리지 않음 | 원본이 둘로 보일 수 있어 역할을 문서로 고정(운영 원본 = DB, JSON = 시드·테스트) |
+| 큐·워커 없음 | 데이터 생성·비동기 작업이 없음 | — |
 | 상세·목록·sitemap은 SSR, 검색은 브라우저에서 API 호출 | 처음에는 SSG였지만, 지점이 늘 때마다 HTML을 미리 만들고 웹까지 재배포해야 하는 문제를 지원자가 지적해 SSR로 바꿈. 데이터가 API 한 곳에만 있게 됨 | 요청마다 API 호출(지연·의존성). 검색 결과 화면은 색인 대상이 아님 (목록 HTML에 10개 지점 링크는 포함) |
 | 쿼리 검증을 core의 `parseSearchQuery` 하나로 | Nest Pipe는 이 함수를 감싸기만 함. 규칙이 한곳에 있어 단위 테스트와 HTTP 테스트가 같은 규칙을 봄 | Nest의 class-validator 관례와 다름 |
 | 내과는 JSON-LD `medicalSpecialty`를 생략 | schema.org 열거값에 내과(Internal Medicine)가 없음. 텍스트를 넣으면 검증 오류가 나고, `PrimaryCare`는 같은 뜻이 아님. 진료과 이름은 `knowsAbout`에 텍스트로 넣음 | 피부과·치과만 열거값 사용 |
@@ -231,6 +250,8 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 - **웹 화면 E2E 자동화 없음:** S1~S6는 core 단위 테스트, API HTTP 테스트, 배포 URL 검증 스크립트로 자동화했어요. S7·S8과 화면 상태는 브라우저에서 수동 확인하고 스크린샷을 남겼어요([docs/VERIFICATION.md](docs/VERIFICATION.md)).
 - **S7 재현 방식:** 자동화 브라우저에서는 위치 권한을 브라우저 단위로 바꿀 수 없었어요. 그래서 `navigator.geolocation`이 실제 거절과 같은 `PERMISSION_DENIED`(code 1)를 돌려주도록 바꿔서 재현했어요. 실제 Chrome 권한 팝업에서 "차단"을 누르는 경로는 같은 코드를 타지만, 직접 눌러 확인하지는 않았어요.
 - **Schema.org Validator 자동 호출:** 스크립트의 `--external`로 호출하면 Google이 반복 요청을 차단해요(레이트 리밋, reCAPTCHA). 차단되면 실패가 아니라 SKIP으로 기록해요. 그래서 진료과 유형별 4개 페이지(C01·C02·C04·C08)를 브라우저 UI로 검증했어요. 모두 오류 0개, 경고 0개예요.
+- **DB 변경 이력:** 운영 중 DB를 직접 고치면 Git에 이력이 남지 않아요. 관리자 화면이나 변경 로그 테이블은 만들지 않았어요(과제 범위 밖). Neon의 시점 복구(PITR)로 되돌릴 수는 있어요.
+- **마이그레이션 도구 없음:** `schema.sql` 하나를 여러 번 실행해도 안전하게 만들었지만, 컬럼 변경·이력 관리는 수동이에요. 스키마가 자주 바뀌면 마이그레이션 도구(Drizzle Kit, Prisma Migrate 등)를 붙여야 해요.
 - **SSR 캐시 없음:** 요청마다 API를 호출해요. 데모 규모에서는 문제없지만 운영 트래픽에서는 ISR(`revalidate`)이나 CDN 캐시를 붙여야 해요.
 - **Preview 배포:** API의 CORS가 운영 웹 주소만 허용해서, Vercel Preview URL의 웹에서는 검색 API 호출이 막혀요.
 - **선택 항목:** 지도와 영문 페이지는 구현하지 않았어요. 검색 조건 URL 공유는 구현했어요.
@@ -244,4 +265,4 @@ curl "$API/v1/clinics/search?latitude=37.4979&longitude=127.0276&radiusKm=1"    
 
 ## 데이터 출처
 
-Upfall 채용 과제 공통 데이터 v1.0 (`clinics.json`, `cases.json`, 기준일 2026-12-08). 원본을 수정하지 않고 그대로 썼어요.
+Upfall 채용 과제 공통 데이터 v1.0 (`clinics.json`, `cases.json`, 기준일 2026-12-08). 원본을 수정하지 않고 그대로 DB에 시드했어요.
