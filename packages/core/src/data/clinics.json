@@ -1,0 +1,435 @@
+{
+  "version": "1.0",
+  "notice": "모든 기관·주소·운영정보는 가상이며 좌표는 거리 계산 연습용입니다. 실제 의료기관 안내에 사용하지 마세요.",
+  "timezone": "Asia/Seoul",
+  "presets": [
+    {
+      "id": "gangnam",
+      "label": "강남 기준점",
+      "latitude": 37.4979,
+      "longitude": 127.0276
+    },
+    {
+      "id": "seoul-station",
+      "label": "서울역 기준점",
+      "latitude": 37.5547,
+      "longitude": 126.9707
+    },
+    {
+      "id": "hongdae",
+      "label": "홍대 기준점",
+      "latitude": 37.5563,
+      "longitude": 126.9237
+    }
+  ],
+  "clinics": [
+    {
+      "id": "C01",
+      "slug": "c01",
+      "name": "업폴 데모클리닉 강남점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "강남구",
+        "display": "서울특별시 강남구 강남 가상지점 C01 (실제 주소 아님)"
+      },
+      "latitude": 37.4979,
+      "longitude": 127.0276,
+      "specialty": "내과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "09:00",
+          "closes": "18:00"
+        },
+        "saturday": {
+          "opens": "09:00",
+          "closes": "13:00"
+        },
+        "sunday": null
+      },
+      "parking": true,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 09:00-18:00입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일 09:00-13:00에 운영합니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "주차가 가능합니다."
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "slug": "c02",
+      "name": "업폴 데모클리닉 역삼점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "강남구",
+        "display": "서울특별시 강남구 역삼 가상지점 C02 (실제 주소 아님)"
+      },
+      "latitude": 37.5006,
+      "longitude": 127.0365,
+      "specialty": "피부과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "10:00",
+          "closes": "19:00"
+        },
+        "saturday": null,
+        "sunday": null
+      },
+      "parking": false,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 10:00-19:00입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일은 운영하지 않습니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "전용 주차 공간이 없습니다."
+        }
+      ]
+    },
+    {
+      "id": "C03",
+      "slug": "c03",
+      "name": "업폴 데모클리닉 선릉점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "강남구",
+        "display": "서울특별시 강남구 선릉 가상지점 C03 (실제 주소 아님)"
+      },
+      "latitude": 37.5045,
+      "longitude": 127.049,
+      "specialty": "내과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "09:00",
+          "closes": "18:00"
+        },
+        "saturday": {
+          "opens": "09:00",
+          "closes": "14:00"
+        },
+        "sunday": null
+      },
+      "parking": true,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 09:00-18:00입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일 09:00-14:00에 운영합니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "주차가 가능합니다."
+        }
+      ]
+    },
+    {
+      "id": "C04",
+      "slug": "c04",
+      "name": "업폴 데모클리닉 삼성점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "강남구",
+        "display": "서울특별시 강남구 삼성 가상지점 C04 (실제 주소 아님)"
+      },
+      "latitude": 37.5089,
+      "longitude": 127.0631,
+      "specialty": "치과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "10:00",
+          "closes": "19:00"
+        },
+        "saturday": {
+          "opens": "10:00",
+          "closes": "14:00"
+        },
+        "sunday": null
+      },
+      "parking": true,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 10:00-19:00입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일 10:00-14:00에 운영합니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "주차가 가능합니다."
+        }
+      ]
+    },
+    {
+      "id": "C05",
+      "slug": "c05",
+      "name": "업폴 데모클리닉 잠실점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "송파구",
+        "display": "서울특별시 송파구 잠실 가상지점 C05 (실제 주소 아님)"
+      },
+      "latitude": 37.5133,
+      "longitude": 127.1002,
+      "specialty": "피부과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "10:00",
+          "closes": "19:00"
+        },
+        "saturday": null,
+        "sunday": null
+      },
+      "parking": true,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 10:00-19:00입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일은 운영하지 않습니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "주차가 가능합니다."
+        }
+      ]
+    },
+    {
+      "id": "C06",
+      "slug": "c06",
+      "name": "업폴 데모클리닉 서초점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "서초구",
+        "display": "서울특별시 서초구 서초 가상지점 C06 (실제 주소 아님)"
+      },
+      "latitude": 37.4918,
+      "longitude": 127.0077,
+      "specialty": "내과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "09:00",
+          "closes": "18:00"
+        },
+        "saturday": null,
+        "sunday": null
+      },
+      "parking": false,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 09:00-18:00입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일은 운영하지 않습니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "전용 주차 공간이 없습니다."
+        }
+      ]
+    },
+    {
+      "id": "C07",
+      "slug": "c07",
+      "name": "업폴 데모클리닉 교대점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "서초구",
+        "display": "서울특별시 서초구 교대 가상지점 C07 (실제 주소 아님)"
+      },
+      "latitude": 37.4934,
+      "longitude": 127.0146,
+      "specialty": "치과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "09:30",
+          "closes": "18:30"
+        },
+        "saturday": {
+          "opens": "09:30",
+          "closes": "13:00"
+        },
+        "sunday": null
+      },
+      "parking": true,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 09:30-18:30입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일 09:30-13:00에 운영합니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "주차가 가능합니다."
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "slug": "c08",
+      "name": "업폴 데모클리닉 서울역점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "중구",
+        "display": "서울특별시 중구 서울역 가상지점 C08 (실제 주소 아님)"
+      },
+      "latitude": 37.5547,
+      "longitude": 126.9707,
+      "specialty": "내과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "08:30",
+          "closes": "17:30"
+        },
+        "saturday": {
+          "opens": "09:00",
+          "closes": "12:00"
+        },
+        "sunday": null
+      },
+      "parking": false,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 08:30-17:30입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일 09:00-12:00에 운영합니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "전용 주차 공간이 없습니다."
+        }
+      ]
+    },
+    {
+      "id": "C09",
+      "slug": "c09",
+      "name": "업폴 데모클리닉 홍대점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "마포구",
+        "display": "서울특별시 마포구 홍대 가상지점 C09 (실제 주소 아님)"
+      },
+      "latitude": 37.5563,
+      "longitude": 126.9237,
+      "specialty": "피부과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "10:30",
+          "closes": "19:30"
+        },
+        "saturday": {
+          "opens": "10:30",
+          "closes": "14:00"
+        },
+        "sunday": null
+      },
+      "parking": false,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 10:30-19:30입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일 10:30-14:00에 운영합니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "전용 주차 공간이 없습니다."
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "slug": "c10",
+      "name": "업폴 데모클리닉 합정점 (가상)",
+      "address": {
+        "country": "KR",
+        "city": "서울특별시",
+        "district": "마포구",
+        "display": "서울특별시 마포구 합정 가상지점 C10 (실제 주소 아님)"
+      },
+      "latitude": 37.5496,
+      "longitude": 126.9139,
+      "specialty": "치과",
+      "openingHours": {
+        "weekdays": {
+          "opens": "09:00",
+          "closes": "18:00"
+        },
+        "saturday": null,
+        "sunday": null
+      },
+      "parking": true,
+      "source": "Upfall 채용 과제 공통 데이터 v1.0",
+      "updatedAt": "2026-12-08",
+      "faq": [
+        {
+          "question": "평일 운영시간은 어떻게 되나요?",
+          "answer": "월요일부터 금요일까지 09:00-18:00입니다."
+        },
+        {
+          "question": "토요일에도 운영하나요?",
+          "answer": "토요일은 운영하지 않습니다."
+        },
+        {
+          "question": "주차가 가능한가요?",
+          "answer": "주차가 가능합니다."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "version": "1.0",
+  "searchCases": [
+    {
+      "id": "S1",
+      "input": {
+        "preset": "gangnam",
+        "radiusKm": 3,
+        "specialty": null,
+        "saturdayOnly": false
+      },
+      "expectedIds": ["C01", "C02", "C07", "C06", "C03"],
+      "expectedDistanceKm": {
+        "C01": 0.0,
+        "C02": 0.8406,
+        "C07": 1.2513,
+        "C06": 1.8821,
+        "C03": 2.0254
+      }
+    },
+    {
+      "id": "S2",
+      "input": {
+        "preset": "gangnam",
+        "radiusKm": 3,
+        "specialty": "내과",
+        "saturdayOnly": true
+      },
+      "expectedIds": ["C01", "C03"],
+      "expectedDistanceKm": {
+        "C01": 0.0,
+        "C03": 2.0254
+      }
+    },
+    {
+      "id": "S3",
+      "input": {
+        "preset": "seoul-station",
+        "radiusKm": 1,
+        "specialty": "피부과",
+        "saturdayOnly": false
+      },
+      "expectedIds": [],
+      "expectedDistanceKm": {}
+    },
+    {
+      "id": "S4",
+      "input": {
+        "preset": "hongdae",
+        "radiusKm": 3,
+        "specialty": "치과",
+        "saturdayOnly": false
+      },
+      "expectedIds": ["C10"],
+      "expectedDistanceKm": {
+        "C10": 1.1408
+      }
+    }
+  ],
+  "errorCases": [
+    {
+      "id": "S5",
+      "input": "latitude=91 또는 radiusKm=-1",
+      "expected": "서버가 HTTP 400으로 거절, 내부 스택·비밀값 미노출"
+    },
+    {
+      "id": "S6",
+      "input": "존재하지 않는 지점 ID",
+      "expected": "상세 API/페이지 HTTP 404"
+    },
+    {
+      "id": "S7",
+      "input": "브라우저 위치 권한 거절",
+      "expected": "기준 위치를 선택해 정상 검색 가능"
+    },
+    {
+      "id": "S8",
+      "input": "검색 API 실패를 개발자 도구로 재현",
+      "expected": "오류 안내와 재시도 수단 표시"
+    }
+  ],
+  "geoQuestions": [
+    {
+      "id": "G1",
+      "question": "강남점은 평일 몇 시부터 몇 시까지 운영하나요?",
+      "clinicId": "C01",
+      "expectedFact": "09:00-18:00"
+    },
+    {
+      "id": "G2",
+      "question": "역삼점은 토요일에도 운영하나요?",
+      "clinicId": "C02",
+      "expectedFact": "토요일 운영하지 않음"
+    },
+    {
+      "id": "G3",
+      "question": "선릉점에서 주차할 수 있나요?",
+      "clinicId": "C03",
+      "expectedFact": "주차 가능"
+    },
+    {
+      "id": "G4",
+      "question": "삼성점의 진료과는 무엇인가요?",
+      "clinicId": "C04",
+      "expectedFact": "치과"
+    },
+    {
+      "id": "G5",
+      "question": "서울역점은 어느 지역에 있나요?",
+      "clinicId": "C08",
+      "expectedFact": "서울특별시 중구, 과제용 가상 주소"
+    }
+  ]
+}
