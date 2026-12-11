@@ -52,7 +52,7 @@
 ### 폴더 구조
 
 ```
-packages/core/            단일 원본 데이터와 도메인 로직 (프레임워크 무관)
+packages/core/            도메인 로직(검사·거리·필터·표기)과 시드 데이터 (프레임워크 무관)
   src/data/clinics.json   과제 공통 데이터 (그대로 사용). DB 초기 시드·테스트 기준
   src/{data,geo,search,query,format,jsonld}.ts
   test/                   S1-S6 사례, JSON-LD·데이터 일관성 테스트 (cases.json 포함)
