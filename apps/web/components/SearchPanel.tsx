@@ -55,6 +55,8 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
   const [saturdayOnly, setSaturdayOnly] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [geoMessage, setGeoMessage] = useState<string | null>(null);
+  // 다시 검색하는 동안 직전 결과를 흐리게 유지하기 위해 보관한다.
+  const [lastResult, setLastResult] = useState<SearchResponse | null>(null);
 
   const lastParams = useRef<URLSearchParams | null>(null);
   const requestSeq = useRef(0);
@@ -87,6 +89,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
           return;
         }
         setStatus({ kind: 'success', data: body as SearchResponse });
+        setLastResult(body as SearchResponse);
       } catch {
         if (seq !== requestSeq.current) return;
         setStatus({
@@ -271,6 +274,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
       <section className="results" aria-labelledby="results-heading" aria-busy={busy}>
         <Results
           status={status}
+          lastResult={lastResult}
           allClinics={allClinics}
           headingRef={resultsHeading}
           onRetry={() => lastParams.current && runSearch(lastParams.current)}
@@ -302,11 +306,13 @@ function describeQuery(q: SearchResponse['query']) {
 
 function Results({
   status,
+  lastResult,
   allClinics,
   headingRef,
   onRetry,
 }: {
   status: Status;
+  lastResult: SearchResponse | null;
   allClinics: ClinicRow[];
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   onRetry: () => void;
@@ -357,6 +363,22 @@ function Results({
   }
 
   const busy = status.kind === 'loading' || status.kind === 'locating';
+  const busyText = status.kind === 'locating' ? '현재 위치를 확인하고 있습니다…' : '가까운 지점을 찾고 있습니다…';
+  if (busy && lastResult) {
+    return (
+      <>
+        <h2 id="results-heading" ref={headingRef} tabIndex={-1}>
+          검색 결과 {lastResult.count}곳
+        </h2>
+        <p className="results-summary" role="status">
+          {busyText}
+        </p>
+        <div className="is-loading">
+          <ClinicList rows={lastResult.results} />
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <h2 id="results-heading" ref={headingRef} tabIndex={-1}>

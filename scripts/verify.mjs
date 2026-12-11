@@ -20,11 +20,17 @@ const outIdx = args.indexOf('--out');
 const OUT = outIdx >= 0 ? args[outIdx + 1] : null;
 const cases = JSON.parse(await readFile(new URL('../packages/core/test/cases.json', import.meta.url), 'utf8'));
 
-const results = []; // { group, id, name, ok, detail }
+const results = []; // { group, id, name, ok, detail, skipped }
 const check = (group, id, name, ok, detail = '') => {
   results.push({ group, id, name, ok: Boolean(ok), detail });
   console.log(`${ok ? 'PASS' : 'FAIL'}  [${group}] ${id} ${name}${detail ? ` - ${detail}` : ''}`);
 };
+/** 외부 서비스가 응답하지 않은 경우(레이트 리밋 등). 실패로 세지 않고 따로 표시한다. */
+const skip = (group, id, name, detail) => {
+  results.push({ group, id, name, ok: true, skipped: true, detail });
+  console.log(`SKIP  [${group}] ${id} ${name} - ${detail}`);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function get(url, init) {
   const res = await fetch(url, { redirect: 'manual', ...init });
@@ -190,6 +196,11 @@ if (EXTERNAL) {
       headers: { 'User-Agent': 'upfall-clinic-finder-verify/1.0' },
     });
     const body = await r.json().catch(() => null);
+    await sleep(1500);
+    if (!body?.messages) {
+      skip('VALIDATOR', 'HTML', `W3C Nu: ${p}`, `검증기 응답 없음 (HTTP ${r.status})`);
+      continue;
+    }
     const errors = body?.messages?.filter((m) => m.type === 'error') ?? [];
     const warnings = body?.messages?.filter((m) => m.type === 'info' && m.subType === 'warning') ?? [];
     external.push({ tool: 'W3C Nu HTML Checker', url, errors: errors.length, warnings: warnings.length, sample: errors.slice(0, 3).map((e) => e.message) });
@@ -204,6 +215,11 @@ if (EXTERNAL) {
     });
     const raw = await r.text();
     const body = json(raw.replace(/^\)\]\}'\s*/, ''));
+    await sleep(2000);
+    if (!body || body.fetchError) {
+      skip('VALIDATOR', 'SCHEMA', `Schema.org: ${c.id}`, `검증기 응답 없음 (HTTP ${r.status}, 레이트 리밋 가능)`);
+      continue;
+    }
     const triples = body?.tripleGroups ?? [];
     const types = triples.flatMap((g) => g.nodes?.map((n) => n.typeGroup) ?? []);
     const errs = body?.numObjectsWithErrors ?? body?.totalNumErrors ?? null;
@@ -214,12 +230,13 @@ if (EXTERNAL) {
 }
 
 // ---------------------------------------------------------------- 보고서
-const passed = results.filter((r) => r.ok).length;
+const passed = results.filter((r) => r.ok && !r.skipped).length;
+const skipped = results.filter((r) => r.skipped).length;
 const now = new Date().toISOString();
 const esc = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
-let md = `# 자동 검증 결과\n\n- 실행 시각: ${now}\n- WEB: ${WEB}\n- API: ${API}\n- 결과: **${passed}/${results.length} 통과**\n- 명령: \`WEB_URL=${WEB} API_URL=${API} node scripts/verify.mjs${EXTERNAL ? ' --external' : ''}\`\n\n`;
+let md = `# 자동 검증 결과\n\n- 실행 시각: ${now}\n- WEB: ${WEB}\n- API: ${API}\n- 결과: **${passed}/${results.length - skipped} 통과**${skipped ? ` (외부 검증기 응답 없음 ${skipped}건은 SKIP)` : ''}\n- 명령: \`WEB_URL=${WEB} API_URL=${API} node scripts/verify.mjs${EXTERNAL ? ' --external' : ''}\`\n\n`;
 md += `| 구분 | ID | 항목 | 결과 | 비고 |\n|---|---|---|---|---|\n`;
-for (const r of results) md += `| ${r.group} | ${r.id} | ${esc(r.name)} | ${r.ok ? 'PASS' : '**FAIL**'} | ${esc(r.detail).slice(0, 220)} |\n`;
+for (const r of results) md += `| ${r.group} | ${r.id} | ${esc(r.name)} | ${r.skipped ? 'SKIP' : r.ok ? 'PASS' : '**FAIL**'} | ${esc(r.detail).slice(0, 220)} |\n`;
 md += `\n## GEO 공통 질문: 기준 답과 근거 URL\n\n| ID | 질문 | 기준 답 | 페이지에서 찾은 근거 | 근거 URL |\n|---|---|---|---|---|\n`;
 for (const g of geoRows) md += `| ${g.id} | ${esc(g.question)} | ${esc(g.expectedFact)} | ${g.found ? esc(g.evidence) : '**못 찾음**'} | ${g.url} |\n`;
 if (external.length) {
@@ -231,5 +248,5 @@ if (OUT) {
   await writeFile(OUT, md);
   console.log(`\n보고서: ${OUT}`);
 }
-console.log(`\n${passed}/${results.length} 통과`);
-process.exit(passed === results.length ? 0 : 1);
+console.log(`\n${passed}/${results.length - skipped} 통과${skipped ? `, SKIP ${skipped}` : ''}`);
+process.exit(passed === results.length - skipped ? 0 : 1);
