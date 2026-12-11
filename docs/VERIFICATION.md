@@ -1,0 +1,103 @@
+# 검증 결과
+
+검증 대상은 운영 배포본입니다(웹 https://upfall-democlinic.vercel.app, API https://upfall-clinic-finder-api.vercel.app). 실행 시각과 명령은 각 보고서에 적혀 있습니다.
+
+## 요약
+
+| 항목 | 방법 | 결과 |
+|---|---|---|
+| 공통 사례 S1~S6 (자동) | core 단위 테스트, API HTTP 테스트, 배포 URL 스크립트 | 모두 통과 |
+| 단위 테스트 | `npm test -w @upfall/core` (Vitest) | 39/39 |
+| API HTTP 테스트 | `npm run test:e2e -w api` (Nest + supertest) | 10/10 |
+| 배포 URL 검증 | `scripts/verify.mjs` → [verification/production.md](verification/production.md) | 59/59 |
+| 초기 HTML(SSG) | 상세 10개를 JS 없이 받아 주소·지역·진료과·운영시간·주차·FAQ 3개 확인 | 10/10 |
+| 메타·발견 경로 | 고유 title·description·canonical·noindex, sitemap 11개 URL, robots.txt | 통과 |
+| MedicalClinic JSON-LD | 이름·주소·좌표·운영시간·URL이 원본·화면과 같은지 스크립트로 비교 | 10/10 |
+| 스키마 유효성 | Schema.org Validator (브라우저 UI) | 4/4 페이지 오류 0, 경고 0 |
+| HTML 유효성 | W3C Nu HTML Checker | 아래 표 참고 |
+| S7·S8, 화면 상태 | 브라우저에서 수동 재현, 스크린샷 | 통과 |
+| GEO 질문 G1~G5 | 페이지 본문에서 기준 답 찾기 (스크립트) + LLM 본문 확인 (ChatGPT) | 5/5, 5/5 |
+| 반응형 | 390px(모바일 에뮬레이션)·1440px 스크린샷, 가로 스크롤 확인 | 통과 |
+
+## 1. 공통 기능 사례 S1~S6 (자동)
+
+같은 사례를 세 층에서 돌립니다. 기대값은 과제 제공 `cases.json`을 그대로 읽습니다(허용 오차 0.05km).
+
+| 사례 | 입력 | 기대 | core 단위 | API HTTP | 배포 URL |
+|---|---|---|---|---|---|
+| S1 | 강남, 3km | C01, C02, C07, C06, C03 | PASS | PASS | PASS (0 / 0.8406 / 1.2513 / 1.8821 / 2.0254km) |
+| S2 | 강남, 3km, 내과, 토요일 | C01, C03 | PASS | PASS | PASS (0 / 2.0254km) |
+| S3 | 서울역, 1km, 피부과 | 0건 | PASS | PASS | PASS |
+| S4 | 홍대, 3km, 치과 | C10 | PASS | PASS | PASS (1.1408km) |
+| S5 | `latitude=91`, `radiusKm=-1` | 400, 스택·비밀값 없음 | PASS (12개 잘못된 입력) | PASS | PASS |
+| S6 | 없는 지점 ID | API 404, 페이지 404 | PASS | PASS | PASS (API `C99` 404, 웹 `/clinics/c99` 404) |
+
+- **S5 응답 예:** `{"statusCode":400,"error":"INVALID_QUERY","message":"검색 조건이 올바르지 않습니다.","issues":[{"field":"radiusKm","message":"radiusKm는 1, 3, 5, 10 중 하나여야 합니다."}]}`
+- **스택 노출 검사:** 응답 본문에 스택 형식(`at ... (file:line:col)`), `node_modules`, `/var/task`, `stack`, `Error:`가 없는지 정규식으로 확인합니다.
+
+## 2. GEO: 초기 HTML, 메타, JSON-LD, 발견 경로
+
+`scripts/verify.mjs`는 JavaScript를 실행하지 않은 HTTP 응답 원문만 봅니다. 검색엔진이나 AI 수집기가 처음 받는 HTML과 같은 조건입니다.
+
+- **초기 HTML:** 상세 10개 모두에서 주소, 지역, 진료과, 평일·토요일 운영시간, 주차 문구, FAQ 질문·답 3쌍이 본문 텍스트에 있습니다.
+- **메타:** 상세 10개의 title이 모두 다릅니다. description은 요약 문단과 같고, canonical은 `https://upfall-democlinic.vercel.app/clinics/c01` 형식입니다. 모든 페이지에 `<meta name="robots" content="noindex, follow">`와 `X-Robots-Tag: noindex, follow`가 있습니다.
+- **JSON-LD:** `@type: MedicalClinic`이고, 이름·URL·`streetAddress`·위도·경도·`openingHoursSpecification`이 원본에서 만든 기대값과 같습니다. 이름과 좌표가 화면 본문에도 표시되는지 함께 확인합니다.
+- **내부 링크:** 상세마다 목록(`/`)과 가까운 다른 지점 3곳으로 링크합니다. 목록 페이지 초기 HTML에는 10개 상세 링크가 모두 있습니다.
+- **sitemap.xml:** 메인 1개와 상세 10개, 모두 11개 URL이 있고 `lastmod`는 데이터 기준일입니다. **robots.txt:** `Allow: /`이고 `Sitemap: https://upfall-democlinic.vercel.app/sitemap.xml` 경로를 알려 줍니다.
+- **데이터 일치:** 웹 푸터의 데이터 버전과 API `/health`의 `dataVersion`이 같습니다(`1.0+2155f886`).
+
+### 스키마 유효성 (Schema.org Validator)
+
+스크립트로 반복 호출하면 Google이 레이트 리밋(HTTP 429, reCAPTCHA)을 걸어서, 진료과 유형별로 4개 페이지를 브라우저 UI에서 검증했습니다.
+
+| 페이지 | 진료과 | 감지된 항목 | 결과 | `medicalSpecialty` |
+|---|---|---|---|---|
+| /clinics/c01 | 내과 | MedicalClinic | 오류 0개, 경고 0개 | 없음 (`knowsAbout: 내과`) |
+| /clinics/c02 | 피부과 | MedicalClinic | 오류 0개, 경고 0개 | `schema.org/Dermatology` |
+| /clinics/c04 | 치과 | MedicalClinic | 오류 0개, 경고 0개 | `schema.org/Dentistry` |
+| /clinics/c08 | 내과 | MedicalClinic | 오류 0개, 경고 0개 | 없음 (`knowsAbout: 내과`) |
+
+처음 배포본에서는 내과 4곳에서 `INVALID_SCHEMA_ENUM_VALUE` 오류가 났습니다. 수정 과정은 [AI_WORKFLOW.md](../AI_WORKFLOW.md#1-json-ld의-내과-진료과-표기-검증기-오류--표현-방식-변경)에 있습니다. 화면 기록: [C01](verification/screenshots/schema-validator-c01.jpg), [C02](verification/screenshots/schema-validator-c02.jpg)
+
+### HTML 유효성 (W3C Nu HTML Checker)
+
+브라우저에서 https://validator.w3.org/nu/ 에 배포 URL을 넣어 검사했습니다(vnu 26.12.10, 2026-12-12 00:2x KST). 스크립트로 연속 호출하면 HTTP 429를 받아서 브라우저로 확인했습니다.
+
+| 페이지 | 오류 | 경고 | 비고 |
+|---|---|---|---|
+| / | 0 | 0 | "No errors or warnings to show". 정보 메시지(빈 요소의 끝 `/`)만 있음 |
+| /clinics/c01 | 0 | 0 | 같음. 화면 기록: [w3c-nu-c01](verification/screenshots/w3c-nu-c01.jpg) |
+| /clinics/c08 | 0 | 0 | 같음 |
+
+## 3. 수동 확인: S7, S8, 화면 상태
+
+| 사례 | 재현 방법 | 기대 | 결과 | 기록 |
+|---|---|---|---|---|
+| S7 위치 권한 거절 | "현재 위치" 선택 후 검색. `navigator.geolocation`이 `PERMISSION_DENIED`(code 1)를 돌려주도록 대체(자동화 브라우저에서는 권한 설정을 바꿀 수 없음) | 기준 위치로 정상 검색 | 안내 문구 "위치 권한이 거절되어 현재 위치를 쓸 수 없습니다. 아래 기준 위치 중 하나를 선택해 검색해 주세요."가 `role=alert`로 나오고, 선택이 강남 기준점으로 바뀌며 초점이 이동. 그대로 검색하면 5곳 표시 | [거절](verification/screenshots/s7-geolocation-denied.jpg), [기준점 검색](verification/screenshots/s7-fallback-preset-search.jpg) |
+| S8 검색 API 실패 | Chrome DevTools Protocol `Network.setBlockedURLs`로 `*/v1/clinics/search*` 차단 (DevTools "Block request URL"과 같은 기능) | 오류 안내와 재시도 수단 | "검색 서버에 연결하지 못했습니다. 네트워크 상태를 확인해 주세요." + "다시 시도" 버튼. 차단을 풀고 다시 시도하면 서울역 기준 1곳 표시 | [실패](verification/screenshots/s8-api-failure.jpg), [재시도 성공](verification/screenshots/s8-retry-success.jpg) |
+| 로딩 | 네트워크 지연 3초 | 진행 중 표시 | 버튼 "검색 중…"(비활성), 상태 문구 "가까운 지점을 찾고 있습니다…", 직전 결과를 흐리게 유지 | [로딩](verification/screenshots/state-loading.jpg) |
+| 결과 없음 | S3 조건 | 안내 | "검색 결과 0곳" + "조건에 맞는 지점이 없습니다. 반경을 넓히거나 진료과·토요일 조건을 풀고 다시 검색해 보세요." | [결과 없음](verification/screenshots/state-empty-s3.jpg) |
+| 반응형 | 390×844 모바일 에뮬레이션, 1440×900 | 가로 스크롤 없음, 정보 위계 유지 | 390px에서 `scrollWidth = clientWidth = 390` | [390 검색](verification/screenshots/mobile-390-search.jpg), [390 상세](verification/screenshots/mobile-390-detail.jpg), [1440 검색](verification/screenshots/desktop-1440-search.jpg), [1440 상세](verification/screenshots/desktop-1440-detail.jpg) |
+| 키보드·라벨 | 접근성 트리(스냅샷)로 확인 | 모든 입력에 이름 | 라디오 4개, 반경·진료과 select, 토요일 체크박스, 검색 버튼 모두 접근 가능한 이름이 있음. 검색 후 초점이 결과 제목(`h2`, `tabIndex=-1`)으로 이동 | |
+
+## 4. GEO 공통 질문과 LLM 본문 확인
+
+**페이지에서 기준 답 찾기 (스크립트):** 상세 페이지 본문 텍스트에 기준 답이 들어 있는지 확인합니다.
+
+**LLM 본문 확인:**
+- 모델: ChatGPT 웹, 모델 선택기 표시값 GPT-6.2, 임시 채팅
+- 방식: 질문마다 새 대화를 열고, 해당 페이지 HTML에서 script·style을 지운 본문 텍스트만 넣었습니다. 웹 검색과 사전 지식은 쓰지 말라고 지시했습니다.
+- 실행: 2026-12-12 00:04 KST
+- 입력 원문: [verification/llm/prompts.json](verification/llm/prompts.json), 응답 원문: [verification/llm/results.json](verification/llm/results.json)
+
+| ID | 질문 | 기준 답 | 근거 URL | 페이지 근거 | LLM 답 (요약) | 오류 여부 |
+|---|---|---|---|---|---|---|
+| G1 | 강남점은 평일 몇 시부터 몇 시까지 운영하나요? | 09:00-18:00 | https://upfall-democlinic.vercel.app/clinics/c01 | 운영시간 표 "평일 (월-금) 09:00-18:00", FAQ "월요일부터 금요일까지 09:00-18:00입니다." | 평일(월~금) 오전 9시부터 오후 6시까지 | 정확 |
+| G2 | 역삼점은 토요일에도 운영하나요? | 토요일 운영하지 않음 | https://upfall-democlinic.vercel.app/clinics/c02 | "토요일 운영하지 않음", FAQ "토요일은 운영하지 않습니다." | 토요일에 운영하지 않음 | 정확 |
+| G3 | 선릉점에서 주차할 수 있나요? | 주차 가능 | https://upfall-democlinic.vercel.app/clinics/c03 | 기본 정보 "주차 가능", 요약 "주차가 가능합니다." | 주차 가능 | 정확 |
+| G4 | 삼성점의 진료과는 무엇인가요? | 치과 | https://upfall-democlinic.vercel.app/clinics/c04 | 기본 정보 "진료과 치과" | 치과 | 정확 |
+| G5 | 서울역점은 어느 지역에 있나요? | 서울특별시 중구, 과제용 가상 주소 | https://upfall-democlinic.vercel.app/clinics/c08 | 기본 정보 "지역 서울특별시 중구", 주소 "서울특별시 중구 서울역 가상지점 C08 (실제 주소 아님)" | 서울특별시 중구 (인용 근거 문장에 "과제용 가상" 포함) | 정확. 단, 답 문장 자체는 "가상 주소"라고 밝히지 않음 |
+
+G5를 보면 가상 주소라는 점이 주소 값 "(실제 주소 아님)"과 요약 문장 "과제용 가상 내과"에 들어 있어도, LLM은 지역만 묻는 질문에 그 점을 따로 언급하지 않았습니다. 지역 질문의 답으로는 맞지만, 가상 여부까지 전달되게 하려면 지역 항목 옆에 "(과제용 가상 주소)"를 붙이는 방법이 있습니다. 이번 제출에서는 원본 표기를 유지했습니다.
+
+이 확인은 페이지 본문만으로 답이 나오는지를 본 것입니다. 검색엔진 색인이나 실제 AI 검색 노출을 검증한 것은 아닙니다.

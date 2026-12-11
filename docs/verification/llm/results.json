@@ -1,0 +1,43 @@
+{
+  "model": "GPT-6.2 (ChatGPT 웹 모델 선택기 표시값)",
+  "tool": "ChatGPT 웹 임시 채팅, 질문마다 새 대화",
+  "runAt": "2026-12-11T15:04:03.432Z",
+  "input": "각 상세 페이지의 HTTP 응답 HTML에서 script/style을 제거한 본문 텍스트만 제공 (prompts.json)",
+  "results": [
+    {
+      "id": "G1",
+      "question": "강남점은 평일 몇 시부터 몇 시까지 운영하나요?",
+      "expectedFact": "09:00-18:00",
+      "url": "https://upfall-democlinic.vercel.app/clinics/c01",
+      "answer": "강남점은 평일(월요일~금요일) 오전 9시부터 오후 6시까지 운영합니다.\n\n근거: “월요일부터 금요일까지 09:00-18:00입니다.”"
+    },
+    {
+      "id": "G2",
+      "question": "역삼점은 토요일에도 운영하나요?",
+      "expectedFact": "토요일 운영하지 않음",
+      "url": "https://upfall-democlinic.vercel.app/clinics/c02",
+      "answer": "아니요, 역삼점은 토요일에 운영하지 않습니다.\n\n근거: “토요일은 운영하지 않습니다.”"
+    },
+    {
+      "id": "G3",
+      "question": "선릉점에서 주차할 수 있나요?",
+      "expectedFact": "주차 가능",
+      "url": "https://upfall-democlinic.vercel.app/clinics/c03",
+      "answer": "네, 업폴 데모클리닉 선릉점(가상)은 주차가 가능합니다.\n\n근거: “평일(월-금) 09:00-18:00, 토요일 09:00-14:00, 일요일 휴무이며 주차가 가능합니다.”"
+    },
+    {
+      "id": "G4",
+      "question": "삼성점의 진료과는 무엇인가요?",
+      "expectedFact": "치과",
+      "url": "https://upfall-democlinic.vercel.app/clinics/c04",
+      "answer": "삼성점의 진료과는 치과입니다.\n\n근거: “업폴 데모클리닉 삼성점 (가상)은 서울특별시 강남구에 있는 과제용 가상 치과입니다.”"
+    },
+    {
+      "id": "G5",
+      "question": "서울역점은 어느 지역에 있나요?",
+      "expectedFact": "서울특별시 중구, 과제용 가상 주소",
+      "url": "https://upfall-democlinic.vercel.app/clinics/c08",
+      "answer": "서울역점은 서울특별시 중구에 있습니다.\n\n근거: “업폴 데모클리닉 서울역점 (가상)은 서울특별시 중구에 있는 과제용 가상 내과입니다.”"
+    }
+  ]
+}

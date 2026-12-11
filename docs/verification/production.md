@@ -1,10 +1,10 @@
 # 자동 검증 결과
 
-- 실행 시각: 2026-12-11T14:57:48.847Z
+- 실행 시각: 2026-12-11T15:11:04.476Z
 - WEB: https://upfall-democlinic.vercel.app
 - API: https://upfall-clinic-finder-api.vercel.app
-- 결과: **59/59 통과**
-- 명령: `WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finder-api.vercel.app node scripts/verify.mjs`
+- 결과: **59/59 통과** (외부 검증기 응답 없음 13건은 SKIP)
+- 명령: `WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finder-api.vercel.app node scripts/verify.mjs --external`
 
 | 구분 | ID | 항목 | 결과 | 비고 |
 |---|---|---|---|---|
@@ -67,6 +67,19 @@
 | GEO | G3 | 선릉점에서 주차할 수 있나요? → 주차 가능 | PASS | https://upfall-democlinic.vercel.app/clinics/c03 |
 | GEO | G4 | 삼성점의 진료과는 무엇인가요? → 치과 | PASS | https://upfall-democlinic.vercel.app/clinics/c04 |
 | GEO | G5 | 서울역점은 어느 지역에 있나요? → 서울특별시 중구, 과제용 가상 주소 | PASS | https://upfall-democlinic.vercel.app/clinics/c08 |
+| VALIDATOR | HTML | W3C Nu: / | SKIP | 검증기 응답 없음 (HTTP 429) |
+| VALIDATOR | HTML | W3C Nu: /clinics/c01 | SKIP | 검증기 응답 없음 (HTTP 429) |
+| VALIDATOR | HTML | W3C Nu: /clinics/c08 | SKIP | 검증기 응답 없음 (HTTP 429) |
+| VALIDATOR | SCHEMA | Schema.org: C01 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C02 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C03 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C04 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C05 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C06 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C07 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C08 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C09 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
+| VALIDATOR | SCHEMA | Schema.org: C10 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
 
 ## GEO 공통 질문: 기준 답과 근거 URL
 

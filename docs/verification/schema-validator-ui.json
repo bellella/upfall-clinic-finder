@@ -1,0 +1,28 @@
+{
+  "tool": "https://validator.schema.org (브라우저 UI)",
+  "checkedAt": "2026-12-11T15:07:31.054Z",
+  "results": [
+    {
+      "id": "C01",
+      "result": "오류 0개 경고 0개",
+      "medicalSpecialty": "(없음, knowsAbout 내과)"
+    },
+    {
+      "id": "C04",
+      "result": "오류 0개 경고 0개",
+      "medicalSpecialty": "http://schema.org/Dentistry"
+    },
+    {
+      "id": "C02",
+      "checkedUrl": "https://upfall-democlinic.vercel.app/clinics/c02#clinic",
+      "result": "오류 0개 경고 0개",
+      "medicalSpecialty": "http://schema.org/Dermatology"
+    },
+    {
+      "id": "C08",
+      "checkedUrl": "https://upfall-democlinic.vercel.app/clinics/c08#clinic",
+      "result": "오류 0개 경고 0개",
+      "medicalSpecialty": "(없음, knowsAbout 내과)"
+    }
+  ]
+}

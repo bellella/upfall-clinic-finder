@@ -9,7 +9,13 @@
 //   --external: W3C Nu HTML Checker, Schema.org Validator(외부 서비스)까지 호출
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { buildMedicalClinicJsonLd, clinics, formatRange, parkingText, regionText } from '../packages/core/dist/index.js';
+import {
+  buildMedicalClinicJsonLd,
+  clinics,
+  formatRange,
+  parkingText,
+  regionText,
+} from '../packages/core/dist/index.js';
 
 const WEB = (process.env.WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 const API = (process.env.API_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
@@ -86,7 +92,13 @@ for (const c of cases.searchCases) {
 for (const qs of ['latitude=91&longitude=127', 'preset=gangnam&radiusKm=-1']) {
   const { res, text } = await get(`${API}/v1/clinics/search?${qs}`);
   const leaks = /\bat\s+\S+\s+\(|node_modules|\/var\/task|stack|Error:/i.test(text);
-  check('API', 'S5', `?${qs} → 400, 스택·비밀값 미노출`, res.status === 400 && !leaks, `HTTP ${res.status} ${text.slice(0, 160)}`);
+  check(
+    'API',
+    'S5',
+    `?${qs} → 400, 스택·비밀값 미노출`,
+    res.status === 400 && !leaks,
+    `HTTP ${res.status} ${text.slice(0, 160)}`,
+  );
 }
 
 {
@@ -121,8 +133,20 @@ for (const c of clinics) {
     ...c.faq.flatMap((f) => [f.question, f.answer]),
   ];
   const missing = facts.filter((f) => !text.includes(f));
-  check('HTML', c.id, '초기 HTML에 주소·진료과·운영시간·주차·FAQ 3개', res.status === 200 && missing.length === 0, missing.length ? `누락: ${missing.join(' | ')}` : `HTTP ${res.status}`);
-  check('META', c.id, 'title·description·canonical·noindex', title && desc && canonical === canonicalExpected && /noindex/.test(robots ?? ''), `canonical=${canonical}, robots=${robots}`);
+  check(
+    'HTML',
+    c.id,
+    '초기 HTML에 주소·진료과·운영시간·주차·FAQ 3개',
+    res.status === 200 && missing.length === 0,
+    missing.length ? `누락: ${missing.join(' | ')}` : `HTTP ${res.status}`,
+  );
+  check(
+    'META',
+    c.id,
+    'title·description·canonical·noindex',
+    title && desc && canonical === canonicalExpected && /noindex/.test(robots ?? ''),
+    `canonical=${canonical}, robots=${robots}`,
+  );
 
   const ldRaw = meta(html, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   const ld = ldRaw ? json(ldRaw) : null;
@@ -136,33 +160,83 @@ for (const c of clinics) {
     ld.geo?.latitude === c.latitude &&
     ld.geo?.longitude === c.longitude &&
     JSON.stringify(ld.openingHoursSpecification) === JSON.stringify(expected.openingHoursSpecification);
-  const shownOnPage = ld && text.includes(ld.name) && text.includes(String(ld.geo.latitude)) && text.includes(String(ld.geo.longitude));
-  check('JSON-LD', c.id, 'MedicalClinic 이름·주소·좌표·시간·URL = 원본 = 화면', same && shownOnPage, ld ? '' : 'JSON-LD 없음');
+  const shownOnPage =
+    ld && text.includes(ld.name) && text.includes(String(ld.geo.latitude)) && text.includes(String(ld.geo.longitude));
+  check(
+    'JSON-LD',
+    c.id,
+    'MedicalClinic 이름·주소·좌표·시간·URL = 원본 = 화면',
+    same && shownOnPage,
+    ld ? '' : 'JSON-LD 없음',
+  );
 
   const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
-  check('LINK', c.id, '내부 링크(목록 + 다른 지점)', links.includes('/') && links.some((h) => /^\/clinics\/c\d+$/.test(h) && h !== `/clinics/${c.slug}`), `${links.filter((h) => h.startsWith('/')).length}개`);
+  check(
+    'LINK',
+    c.id,
+    '내부 링크(목록 + 다른 지점)',
+    links.includes('/') && links.some((h) => /^\/clinics\/c\d+$/.test(h) && h !== `/clinics/${c.slug}`),
+    `${links.filter((h) => h.startsWith('/')).length}개`,
+  );
 }
 check('META', 'ALL', '상세 10개 title이 모두 다름', titles.size === clinics.length, `${titles.size}개`);
 
 {
   const { res, text: html } = await get(`${WEB}/`);
   const text = visibleText(html);
-  check('HTML', 'HOME', '목록 페이지 초기 HTML에 10개 지점 링크·검색 폼', res.status === 200 && clinics.every((c) => html.includes(`href="/clinics/${c.slug}"`)) && text.includes('기준 위치') && text.includes('반경'), `HTTP ${res.status}`);
-  check('META', 'HOME', '가상기관 고지 + noindex', text.includes('과제용 가상 의료기관') && /<meta name="robots" content="noindex/.test(html) && res.headers.get('x-robots-tag')?.includes('noindex'), `X-Robots-Tag: ${res.headers.get('x-robots-tag')}`);
+  check(
+    'HTML',
+    'HOME',
+    '목록 페이지 초기 HTML에 10개 지점 링크·검색 폼',
+    res.status === 200 &&
+      clinics.every((c) => html.includes(`href="/clinics/${c.slug}"`)) &&
+      text.includes('기준 위치') &&
+      text.includes('반경'),
+    `HTTP ${res.status}`,
+  );
+  check(
+    'META',
+    'HOME',
+    '가상기관 고지 + noindex',
+    text.includes('과제용 가상 의료기관') &&
+      /<meta name="robots" content="noindex/.test(html) &&
+      res.headers.get('x-robots-tag')?.includes('noindex'),
+    `X-Robots-Tag: ${res.headers.get('x-robots-tag')}`,
+  );
+  const homeCanonical = meta(html, /<link rel="canonical" href="([^"]*)"/);
+  check('META', 'HOME', '메인 canonical = sitemap 메인 URL', homeCanonical === SITE, `canonical=${homeCanonical}`);
   const version = text.match(/버전 (\S+)/)?.[1];
   const health = json((await get(`${API}/health`)).text);
-  check('DATA', 'VERSION', '웹과 API가 같은 원본 데이터 버전', version && version === health?.dataVersion, `web=${version}, api=${health?.dataVersion}`);
+  check(
+    'DATA',
+    'VERSION',
+    '웹과 API가 같은 원본 데이터 버전',
+    version && version === health?.dataVersion,
+    `web=${version}, api=${health?.dataVersion}`,
+  );
 }
 
 // ---------------------------------------------------------------- 3. sitemap / robots
 {
   const { res, text } = await get(`${WEB}/sitemap.xml`);
   const locs = [...text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  const expected = [`${SITE}/`, ...clinics.map((c) => `${SITE}/clinics/${c.slug}`)];
+  const expected = [SITE, ...clinics.map((c) => `${SITE}/clinics/${c.slug}`)];
   const missing = expected.filter((u) => !locs.includes(u));
-  check('DISCOVERY', 'sitemap', 'sitemap.xml = 메인 + 상세 10개', res.status === 200 && missing.length === 0 && locs.length === 11, `${locs.length}개 URL${missing.length ? `, 누락 ${missing.join(', ')}` : ''}`);
+  check(
+    'DISCOVERY',
+    'sitemap',
+    'sitemap.xml = 메인 + 상세 10개',
+    res.status === 200 && missing.length === 0 && locs.length === 11,
+    `${locs.length}개 URL${missing.length ? `, 누락 ${missing.join(', ')}` : ''}`,
+  );
   const r = await get(`${WEB}/robots.txt`);
-  check('DISCOVERY', 'robots', 'robots.txt 접근 가능 + Sitemap 경로', r.res.status === 200 && r.text.includes(`Sitemap: ${SITE}/sitemap.xml`) && /Allow: \//.test(r.text), r.text.replace(/\n/g, ' ⏎ '));
+  check(
+    'DISCOVERY',
+    'robots',
+    'robots.txt 접근 가능 + Sitemap 경로',
+    r.res.status === 200 && r.text.includes(`Sitemap: ${SITE}/sitemap.xml`) && /Allow: \//.test(r.text),
+    r.text.replace(/\n/g, ' ⏎ '),
+  );
 }
 
 // ---------------------------------------------------------------- 4. GEO 공통 질문 (페이지 본문에서 기준 답 찾기)
@@ -180,9 +254,7 @@ for (const q of cases.geoQuestions) {
   const text = visibleText(pages[c.id]);
   const needles = geoNeedles[q.id];
   const found = needles.every((n) => text.includes(n));
-  const sentence = text
-    .split(/(?<=[.다])\s/)
-    .find((s) => needles.every((n) => s.includes(n)));
+  const sentence = text.split(/(?<=[.다])\s/).find((s) => needles.every((n) => s.includes(n)));
   geoRows.push({ ...q, url, found, evidence: sentence ?? needles.join(' + ') });
   check('GEO', q.id, `${q.question} → ${q.expectedFact}`, found, url);
 }
@@ -203,8 +275,20 @@ if (EXTERNAL) {
     }
     const errors = body?.messages?.filter((m) => m.type === 'error') ?? [];
     const warnings = body?.messages?.filter((m) => m.type === 'info' && m.subType === 'warning') ?? [];
-    external.push({ tool: 'W3C Nu HTML Checker', url, errors: errors.length, warnings: warnings.length, sample: errors.slice(0, 3).map((e) => e.message) });
-    check('VALIDATOR', 'HTML', `W3C Nu: ${p}`, body && errors.length === 0, `error ${errors.length}, warning ${warnings.length}${errors.length ? ` - ${errors[0].message}` : ''}`);
+    external.push({
+      tool: 'W3C Nu HTML Checker',
+      url,
+      errors: errors.length,
+      warnings: warnings.length,
+      sample: errors.slice(0, 3).map((e) => e.message),
+    });
+    check(
+      'VALIDATOR',
+      'HTML',
+      `W3C Nu: ${p}`,
+      body && errors.length === 0,
+      `error ${errors.length}, warning ${warnings.length}${errors.length ? ` - ${errors[0].message}` : ''}`,
+    );
   }
   for (const c of clinics) {
     const url = `${WEB}/clinics/${c.slug}`;
@@ -225,7 +309,13 @@ if (EXTERNAL) {
     const errs = body?.numObjectsWithErrors ?? body?.totalNumErrors ?? null;
     const warns = body?.numObjectsWithWarnings ?? body?.totalNumWarnings ?? null;
     external.push({ tool: 'Schema.org Validator', url, errors: errs, warnings: warns, types });
-    check('VALIDATOR', 'SCHEMA', `Schema.org: ${c.id}`, body && !body.fetchError && (errs ?? 0) === 0, `types=${types.join(',') || '?'} errors=${errs} warnings=${warns}`);
+    check(
+      'VALIDATOR',
+      'SCHEMA',
+      `Schema.org: ${c.id}`,
+      body && !body.fetchError && (errs ?? 0) === 0,
+      `types=${types.join(',') || '?'} errors=${errs} warnings=${warns}`,
+    );
   }
 }
 
@@ -236,12 +326,15 @@ const now = new Date().toISOString();
 const esc = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
 let md = `# 자동 검증 결과\n\n- 실행 시각: ${now}\n- WEB: ${WEB}\n- API: ${API}\n- 결과: **${passed}/${results.length - skipped} 통과**${skipped ? ` (외부 검증기 응답 없음 ${skipped}건은 SKIP)` : ''}\n- 명령: \`WEB_URL=${WEB} API_URL=${API} node scripts/verify.mjs${EXTERNAL ? ' --external' : ''}\`\n\n`;
 md += `| 구분 | ID | 항목 | 결과 | 비고 |\n|---|---|---|---|---|\n`;
-for (const r of results) md += `| ${r.group} | ${r.id} | ${esc(r.name)} | ${r.skipped ? 'SKIP' : r.ok ? 'PASS' : '**FAIL**'} | ${esc(r.detail).slice(0, 220)} |\n`;
+for (const r of results)
+  md += `| ${r.group} | ${r.id} | ${esc(r.name)} | ${r.skipped ? 'SKIP' : r.ok ? 'PASS' : '**FAIL**'} | ${esc(r.detail).slice(0, 220)} |\n`;
 md += `\n## GEO 공통 질문: 기준 답과 근거 URL\n\n| ID | 질문 | 기준 답 | 페이지에서 찾은 근거 | 근거 URL |\n|---|---|---|---|---|\n`;
-for (const g of geoRows) md += `| ${g.id} | ${esc(g.question)} | ${esc(g.expectedFact)} | ${g.found ? esc(g.evidence) : '**못 찾음**'} | ${g.url} |\n`;
+for (const g of geoRows)
+  md += `| ${g.id} | ${esc(g.question)} | ${esc(g.expectedFact)} | ${g.found ? esc(g.evidence) : '**못 찾음**'} | ${g.url} |\n`;
 if (external.length) {
   md += `\n## 외부 검증기\n\n| 도구 | URL | 오류 | 경고 | 비고 |\n|---|---|---|---|---|\n`;
-  for (const e of external) md += `| ${e.tool} | ${e.url} | ${e.errors} | ${e.warnings} | ${esc((e.sample ?? e.types ?? []).join(', '))} |\n`;
+  for (const e of external)
+    md += `| ${e.tool} | ${e.url} | ${e.errors} | ${e.warnings} | ${esc((e.sample ?? e.types ?? []).join(', '))} |\n`;
 }
 if (OUT) {
   await mkdir(path.dirname(OUT), { recursive: true });
