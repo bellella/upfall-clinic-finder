@@ -278,6 +278,10 @@ select {
   transition: opacity 0.15s;
 }
 
+.error-page .button {
+  margin-top: 8px;
+}
+
 .empty,
 .error {
   padding: 20px 0;

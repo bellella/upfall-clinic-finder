@@ -2,9 +2,7 @@ import { clinics as allClinics } from './data.js';
 import { haversineKm } from './geo.js';
 import type { Clinic, Coordinates } from './types.js';
 
-export const RADIUS_OPTIONS_KM = [1, 3, 5, 10] as const;
-export type RadiusKm = (typeof RADIUS_OPTIONS_KM)[number];
-export const DEFAULT_RADIUS_KM: RadiusKm = 3;
+export { RADIUS_OPTIONS_KM, DEFAULT_RADIUS_KM, type RadiusKm } from './constants.js';
 
 export interface SearchCriteria {
   origin: Coordinates;

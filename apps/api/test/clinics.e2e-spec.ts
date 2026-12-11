@@ -71,6 +71,13 @@ describe('검색 API (HTTP)', () => {
     expect(res.body.results[0].id).toBe('C01');
   });
 
+  it('가까운 다른 지점: 자기 자신 제외, 거리순, limit 검증', async () => {
+    const res = await request(app.getHttpServer()).get('/v1/clinics/C01/nearby').expect(200);
+    expect(res.body.results.map((r: { id: string }) => r.id)).toEqual(['C02', 'C07', 'C06']);
+    await request(app.getHttpServer()).get('/v1/clinics/C01/nearby?limit=0').expect(400);
+    await request(app.getHttpServer()).get('/v1/clinics/C99/nearby').expect(404);
+  });
+
   it('CORS: 허용 출처에만 헤더', async () => {
     const res = await request(app.getHttpServer()).get('/health').set('Origin', 'http://localhost:3000').expect(200);
     expect(res.headers['access-control-allow-origin']).toBe('http://localhost:3000');

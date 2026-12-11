@@ -1,30 +1,26 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import {
   buildMedicalClinicJsonLd,
-  clinics,
   clinicSummary,
-  findClinic,
-  haversineKm,
   hoursRows,
   parkingText,
   regionText,
   saturdayText,
-} from '@upfall/core';
+} from '@upfall/core/shared';
+import { getClinic, getNearby } from '@/lib/api';
 import { absoluteUrl } from '@/lib/site';
 
-/** 10개 지점을 빌드 시점에 HTML로 만든다(SSG). 목록에 없는 slug는 404. */
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return clinics.map((c) => ({ slug: c.slug }));
-}
+/**
+ * 요청 시점에 API에서 지점을 받아 HTML을 만든다(SSR).
+ * 지점이 추가·변경돼도 웹은 다시 빌드하지 않는다. API에 없는 지점은 404.
+ */
 
 type Params = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const clinic = findClinic((await params).slug);
+  const clinic = await getClinic((await params).slug);
   if (!clinic) return {};
   const path = `/clinics/${clinic.slug}`;
   return {
@@ -40,16 +36,16 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 export default async function ClinicPage({ params }: Params) {
-  const clinic = findClinic((await params).slug);
+  const { slug } = await params;
+  const clinic = await getClinic(slug);
   if (!clinic) notFound();
+  // /clinics/C01 같은 다른 표기는 canonical 주소로 보낸다
+  if (slug !== clinic.slug) permanentRedirect(`/clinics/${clinic.slug}`);
 
   const url = absoluteUrl(`/clinics/${clinic.slug}`);
   const jsonLd = buildMedicalClinicJsonLd(clinic, url);
-  const nearby = clinics
-    .filter((c) => c.id !== clinic.id)
-    .map((c) => ({ c, d: haversineKm(clinic, c) }))
-    .sort((a, b) => a.d - b.d || a.c.id.localeCompare(b.c.id))
-    .slice(0, 3);
+  // 가까운 지점은 부가 정보라, 실패하면 섹션만 숨긴다
+  const nearby = (await getNearby(clinic.id).catch(() => null))?.results ?? [];
 
   return (
     <article className="detail">
@@ -124,18 +120,20 @@ export default async function ClinicPage({ params }: Params) {
       </section>
 
       <section aria-labelledby="nearby-heading" className="detail-section">
-        <h2 id="nearby-heading">가까운 다른 지점</h2>
-        <ul className="nearby">
-          {nearby.map(({ c, d }) => (
-            <li key={c.id}>
-              <Link href={`/clinics/${c.slug}`}>{c.name}</Link>
-              <span className="muted">
-                {' '}
-                {c.specialty} · 약 {d.toFixed(1)}km
-              </span>
-            </li>
-          ))}
-        </ul>
+        <h2 id="nearby-heading">{nearby.length > 0 ? '가까운 다른 지점' : '다른 지점'}</h2>
+        {nearby.length > 0 && (
+          <ul className="nearby">
+            {nearby.map((c) => (
+              <li key={c.id}>
+                <Link href={c.detailPath}>{c.name}</Link>
+                <span className="muted">
+                  {' '}
+                  {c.specialty} · 약 {c.distanceKm.toFixed(1)}km
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         <p>
           <Link href="/">전체 지점에서 다시 찾기</Link>
         </p>
