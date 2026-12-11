@@ -1,10 +1,10 @@
 # 자동 검증 결과
 
-- 실행 시각: 2026-12-11T15:11:04.476Z
+- 실행 시각: 2026-12-11T15:14:42.545Z
 - WEB: https://upfall-democlinic.vercel.app
 - API: https://upfall-clinic-finder-api.vercel.app
-- 결과: **59/59 통과** (외부 검증기 응답 없음 13건은 SKIP)
-- 명령: `WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finder-api.vercel.app node scripts/verify.mjs --external`
+- 결과: **60/60 통과**
+- 명령: `WEB_URL=https://upfall-democlinic.vercel.app API_URL=https://upfall-clinic-finder-api.vercel.app node scripts/verify.mjs`
 
 | 구분 | ID | 항목 | 결과 | 비고 |
 |---|---|---|---|---|
@@ -59,6 +59,7 @@
 | META | ALL | 상세 10개 title이 모두 다름 | PASS | 10개 |
 | HTML | HOME | 목록 페이지 초기 HTML에 10개 지점 링크·검색 폼 | PASS | HTTP 200 |
 | META | HOME | 가상기관 고지 + noindex | PASS | X-Robots-Tag: noindex, follow |
+| META | HOME | 메인 canonical = sitemap 메인 URL | PASS | canonical=https://upfall-democlinic.vercel.app |
 | DATA | VERSION | 웹과 API가 같은 원본 데이터 버전 | PASS | web=1.0+2155f886, api=1.0+2155f886 |
 | DISCOVERY | sitemap | sitemap.xml = 메인 + 상세 10개 | PASS | 11개 URL |
 | DISCOVERY | robots | robots.txt 접근 가능 + Sitemap 경로 | PASS | User-Agent: * ⏎ Allow: / ⏎  ⏎ Sitemap: https://upfall-democlinic.vercel.app/sitemap.xml ⏎  |
@@ -67,19 +68,6 @@
 | GEO | G3 | 선릉점에서 주차할 수 있나요? → 주차 가능 | PASS | https://upfall-democlinic.vercel.app/clinics/c03 |
 | GEO | G4 | 삼성점의 진료과는 무엇인가요? → 치과 | PASS | https://upfall-democlinic.vercel.app/clinics/c04 |
 | GEO | G5 | 서울역점은 어느 지역에 있나요? → 서울특별시 중구, 과제용 가상 주소 | PASS | https://upfall-democlinic.vercel.app/clinics/c08 |
-| VALIDATOR | HTML | W3C Nu: / | SKIP | 검증기 응답 없음 (HTTP 429) |
-| VALIDATOR | HTML | W3C Nu: /clinics/c01 | SKIP | 검증기 응답 없음 (HTTP 429) |
-| VALIDATOR | HTML | W3C Nu: /clinics/c08 | SKIP | 검증기 응답 없음 (HTTP 429) |
-| VALIDATOR | SCHEMA | Schema.org: C01 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C02 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C03 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C04 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C05 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C06 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C07 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C08 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C09 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
-| VALIDATOR | SCHEMA | Schema.org: C10 | SKIP | 검증기 응답 없음 (HTTP 429, 레이트 리밋 가능) |
 
 ## GEO 공통 질문: 기준 답과 근거 URL
 
