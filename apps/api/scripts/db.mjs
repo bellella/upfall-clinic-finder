@@ -57,6 +57,8 @@ async function revalidateWeb(body) {
  * 그래서 방문자보다 먼저 바뀐 페이지를 열어 새로 만들게 하고, 실패하면 바로 알린다.
  */
 async function warmUp(web, body) {
+  // Vercel이 모든 지역의 캐시를 비우는 데 시간이 조금 걸린다(실측: 요청 후 0.5초에는 예전 페이지, 2초 안에 새 페이지).
+  await new Promise((r) => setTimeout(r, 1500));
   let paths = ['/', '/sitemap.xml'];
   if (body.all) {
     const xml = await (await fetch(`${web}/sitemap.xml`)).text();
