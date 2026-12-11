@@ -3,7 +3,9 @@ import type { Clinic } from './types.js';
 
 /**
  * schema.org MedicalSpecialty 열거값과 정확히 대응하는 진료과만 매핑한다.
- * 대응값이 없는 진료과(예: 내과)는 억지로 다른 값에 끼워 맞추지 않고 텍스트로 둔다.
+ * 내과(Internal Medicine)는 열거값이 없다. PrimaryCare는 같은 뜻이 아니므로 끼워 맞추지 않는다.
+ * (텍스트 "내과"를 medicalSpecialty에 넣으면 Schema.org Validator가 INVALID_SCHEMA_ENUM_VALUE 오류를 낸다.)
+ * 진료과 이름 자체는 모든 지점에 knowsAbout(텍스트)로 넣는다.
  */
 const SPECIALTY_ENUM: Record<string, string> = {
   피부과: 'https://schema.org/Dermatology',
@@ -57,7 +59,8 @@ export function buildMedicalClinicJsonLd(clinic: Clinic, pageUrl: string) {
       longitude: clinic.longitude,
     },
     openingHoursSpecification: hours,
-    medicalSpecialty: SPECIALTY_ENUM[clinic.specialty] ?? clinic.specialty,
+    knowsAbout: clinic.specialty,
+    ...(SPECIALTY_ENUM[clinic.specialty] ? { medicalSpecialty: SPECIALTY_ENUM[clinic.specialty] } : {}),
     amenityFeature: [
       {
         '@type': 'LocationFeatureSpecification',

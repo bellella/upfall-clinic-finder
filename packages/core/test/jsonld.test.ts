@@ -18,6 +18,9 @@ describe('MedicalClinic JSON-LD는 원본 데이터와 일치', () => {
       expect(weekday && `${weekday.opens}-${weekday.closes}`).toBe(formatRange(c.openingHours.weekdays));
       const sat = ld.openingHoursSpecification.find((s) => s && s.dayOfWeek === 'Saturday');
       expect(Boolean(sat)).toBe(c.openingHours.saturday !== null);
+      expect(ld.knowsAbout).toBe(c.specialty);
+      // 내과는 schema.org 열거값이 없으므로 medicalSpecialty를 넣지 않는다
+      if (c.specialty === '내과') expect(ld).not.toHaveProperty('medicalSpecialty');
     });
   }
 });

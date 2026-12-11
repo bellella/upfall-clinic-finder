@@ -2,8 +2,14 @@
   "name": "upfall-clinic-finder",
   "private": true,
   "description": "업폴 데모클리닉(가상) 지점 검색 - Upfall 채용 과제",
-  "workspaces": ["packages/core", "apps/api", "apps/web"],
-  "engines": { "node": ">=22.12" },
+  "workspaces": [
+    "packages/core",
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "build:core": "npm run build -w @upfall/core",
     "build": "npm run build:core && npm run build -w api && npm run build -w web",
