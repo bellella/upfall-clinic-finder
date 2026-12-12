@@ -76,6 +76,9 @@ export function ResultsMap({ points, origin, radiusKm }: Props) {
         icon: L.divIcon({ className: 'map-pin', html: `<span>${i + 1}</span>`, iconSize: [26, 26] }),
         title: `${i + 1}. ${p.name}${distance}`,
         alt: `${i + 1}. ${p.name}`,
+        // 같은 링크가 아래 목록에 있으므로 마커는 키보드 초점 대상에서 뺀다.
+        // (전체 보기에서 마커가 겹쳐 터치 영역이 겹치는 문제도 함께 피한다)
+        keyboard: false,
         zIndexOffset: (points.length - i) * 100, // 겹치면 가까운 지점이 위로
       })
         .bindPopup(`<a href="/clinics/${esc(p.slug)}">${esc(p.name)}</a>${esc(distance)}`)
