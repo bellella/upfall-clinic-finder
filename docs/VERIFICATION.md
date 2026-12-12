@@ -7,7 +7,8 @@
 | 항목 | 방법 | 결과 |
 |---|---|---|
 | 공통 사례 S1~S6 (자동) | core 단위 테스트, API HTTP 테스트, 배포 URL 스크립트 | 모두 통과 |
-| 단위 테스트 | `npm test -w @upfall/core` (Vitest) | 39/39 |
+| 단위 테스트 | `npm test -w @upfall/core` (Vitest) | 43/43 (FAQ 개수 규칙 포함) |
+| FAQ 개수 검사 (운영 DB) | `db:change`가 붙이는 검사를 운영 Neon에서 실행. 끝에 `SELECT 1/0`을 붙여 어떤 경우에도 되돌려지게 함 | C02 FAQ 1개 삭제 → "FAQ는 지점마다 3개여야 합니다. 변경을 취소했습니다: C02(2개)"로 거부. 정상 변경은 검사 통과. 실행 전후 모든 지점 FAQ 3개 그대로 |
 | API HTTP 테스트 | `npm run test:e2e -w api` (Nest + supertest) | DB 없이 11/11, 실제 Neon DB로 12/12 (시드 대조 포함) |
 | 배포 URL 검증 | `scripts/verify.mjs` → [verification/production.md](verification/production.md) | 64/64 (운영 API `dataSource: postgres`, 상세 ISR 캐시 적중) |
 | DB 변경 즉시 반영 (ISR) | 운영 DB에서 `db:change`로 역삼점 평일 시간 변경 → 배포 없이 그 지점만 재생성 → 시드로 복구 | 통과 (2초 안팎) |
@@ -20,6 +21,7 @@
 | S7·S8, 화면 상태 | 브라우저에서 수동 재현, 스크린샷 | 통과 |
 | GEO 질문 G1~G5 | 페이지 본문에서 기준 답 찾기 (스크립트) + LLM 본문 확인 (ChatGPT) | 5/5, 5/5 |
 | 반응형 | 390px(모바일 에뮬레이션)·1440px 스크린샷, 가로 스크롤 확인 | 통과 |
+| 성능·접근성 (Lighthouse) | PageSpeed Insights (Lighthouse 13.7.0), 메인·상세 c01, 모바일·데스크톱 | 성능 100, 접근성 100 (아래 참고) |
 
 ## 1. 공통 기능 사례 S1~S6 (자동)
 
@@ -101,6 +103,22 @@
 | 반응형 | 390×844 모바일 에뮬레이션, 1440×900 | 가로 스크롤 없음, 정보 위계 유지 | 390px에서 `scrollWidth = clientWidth = 390` | [390 검색](verification/screenshots/mobile-390-search.jpg), [390 상세](verification/screenshots/mobile-390-detail.jpg), [1440 검색](verification/screenshots/desktop-1440-search.jpg), [1440 상세](verification/screenshots/desktop-1440-detail.jpg) |
 | 결과 지도 (선택 기능, 로컬 `next start` + API) | 기준점 검색(강남 3km, 홍대 10km, 서울역 5km 토요일, 홍대 1km), 검색 전 전체, 결과 0곳, 현재 위치(역삼 좌표로 `getCurrentPosition` 대체) 3km. 느린 네트워크(지연 1.5초, 200KB/s)에서 지도 코드가 검색 결과보다 늦게 도착하는 경우도 확인 | 마커 수와 번호가 목록과 같음, 반경 원 표시 | 마커 3·5·2·10·0·6개로 목록 개수와 같음. 번호 1이 가장 가까운 지점. 390px에서 가로 스크롤 없음(`scrollWidth = clientWidth`). 처음 확인 때 지도 코드가 늦게 오면 반경 원 범위 계산(`circle.getBounds()`)이 실패해 빈 지도가 나오는 문제를 발견해 좌표 계산(`toBounds`)으로 고쳤음 | [1440](verification/screenshots/map-desktop-1440.jpg), [390](verification/screenshots/map-mobile-390.jpg), [현재 위치 3km](verification/screenshots/map-geolocation-3km.jpg) |
 | 키보드·라벨 | 접근성 트리(스냅샷)로 확인 | 모든 입력에 이름 | 라디오 4개, 반경·진료과 select, 토요일 체크박스, 검색 버튼 모두 접근 가능한 이름이 있음. 검색 후 초점이 결과 제목(`h2`, `tabIndex=-1`)으로 이동 | |
+
+## 3-1. Lighthouse (성능·접근성·권장사항·SEO)
+
+PageSpeed Insights(Lighthouse 13.7.0)로 운영 배포본을 측정했습니다(2026-12-12 12:44 KST). 모바일은 에뮬레이션 기기와 느린 4G 조건입니다. 실험실 측정값이라 실제 사용자 지표(CrUX)는 방문 데이터가 없어 "데이터 없음"으로 나옵니다.
+
+| 페이지 | 기기 | 성능 | 접근성 | 권장사항 | SEO | FCP | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|---|---|
+| / | 모바일 | 100 | 100 | 96 | 69 | 0.9초 | 0.9초 | 0ms | 0 |
+| /clinics/c01 | 모바일 | 100 | 100 | 100 | 66 | 0.9초 | 0.9초 | 20ms | 0 |
+| / | 데스크톱 | 100 | 100 | 100 | 69 | 0.2초 | 0.8초 | 0ms | 0 |
+| /clinics/c01 | 데스크톱 | 100 | 100 | 100 | 66 | 0.2초 | 0.2초 | 0ms | 0 |
+
+- **SEO 66~69:** "페이지의 색인 생성이 차단됨" 한 항목 때문입니다. 과제 요구대로 `noindex`를 유지해서 생기는 감점이고, 나머지 SEO 항목은 통과입니다.
+- **메인 모바일 권장사항 96:** "이미지가 낮은 해상도로 제공됨"입니다. 지도 타일(OpenStreetMap)이 고해상도 화면용 2배 타일이 아니라서 나옵니다. 지도는 보조 정보라 그대로 두었습니다.
+- **처음 측정에서 고친 것:** 지도를 넣은 직후 메인 모바일 접근성이 97이었습니다. 전체 10곳을 보여 줄 때 지도 마커(26px)가 서로 겹쳐 "터치 영역의 크기 또는 간격이 충분하지 않습니다"가 나왔습니다. 같은 링크가 목록에 있으므로 마커를 키보드 초점 대상에서 빼서(`keyboard: false`) 100이 되었습니다. 마커를 누르면 지점 링크 팝업은 그대로 열립니다.
+- 화면 기록: [메인 모바일](verification/screenshots/lighthouse-main-mobile.jpg)
 
 ## 4. GEO 공통 질문과 LLM 본문 확인
 

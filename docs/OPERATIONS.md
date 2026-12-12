@@ -117,7 +117,7 @@ UPDATE clinic_faqs SET answer = '월요일부터 금요일까지 09:00-18:00입�
 
 ```bash
 npm run db:change -w api -- --file change.sql --clinic C02
-# DB 변경 완료 (2개 문, 한 트랜잭션)
+# DB 변경 완료 (2개 문 + FAQ 개수 검사, 한 트랜잭션)
 # 웹 재생성 요청 완료: clinic:c02, clinic-list
 # 새 페이지 생성 확인: 3개 (/, /sitemap.xml, /clinics/c02)
 ```
@@ -126,12 +126,13 @@ npm run db:change -w api -- --file change.sql --clinic C02
 
 1. `--clinic`의 지점 ID가 DB에 있는지 먼저 확인합니다. 없으면 SQL을 실행하지 않습니다.
 2. SQL 파일의 문장을 한 트랜잭션으로 실행합니다. 하나라도 실패하면 전부 취소됩니다.
+   같은 트랜잭션 마지막에 **FAQ 개수 검사**를 실행합니다. FAQ가 3개가 아닌 지점이 생기면 `FAQ는 지점마다 3개여야 합니다. 변경을 취소했습니다: C02(2개)`처럼 알리고 변경 전체를 취소합니다. API는 읽을 때 FAQ 3개를 검사하므로, 이 상태가 저장되면 모든 API 응답이 500이 되기 때문입니다.
 3. 웹 `/api/revalidate`에 그 지점의 재생성을 요청합니다. 그 지점 상세, 메인 목록, sitemap만 다시 만들고 다른 지점 상세는 그대로 둡니다.
 4. 1.5초 기다린 뒤 바뀐 페이지를 직접 열어 새로 만들게 하고, 실패하면 오류로 알립니다.
 
 **언제 `--all`을 쓰나:** 지점 추가·삭제, 지점 이름·위치 변경에는 `--clinic` 대신 `--all`을 씁니다. 상세의 "가까운 지점" 목록에 다른 지점의 이름과 거리가 들어가서 모든 상세를 다시 만들어야 합니다.
 
-**SQL 편집기에서 직접 고쳤을 때:** Vercel Storage > upfall-clinic-db > Query나 Neon SQL Editor로 고치면 재생성 요청이 빠집니다. API는 바로 바뀌지만 웹은 최대 1시간 늦게 바뀝니다. 고친 뒤 `npm run db:revalidate -w api -- --clinic C02`를 실행합니다.
+**SQL 편집기에서 직접 고쳤을 때:** Vercel Storage > upfall-clinic-db > Query나 Neon SQL Editor로 고치면 재생성 요청과 FAQ 개수 검사가 빠집니다. API는 바로 바뀌지만 웹은 최대 1시간 늦게 바뀝니다. 고친 뒤 `npm run db:revalidate -w api -- --clinic C02`를 실행합니다.
 
 | 바꿀 정보 | 테이블·열 | 재생성 범위 |
 |---|---|---|

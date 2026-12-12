@@ -45,7 +45,9 @@ CREATE TABLE IF NOT EXISTS clinics (
 );
 CREATE INDEX IF NOT EXISTS clinics_specialty_idx ON clinics (specialty);
 
--- 지점별 안내 FAQ (정확히 1~3번)
+-- 지점별 안내 FAQ. 과제 요구에 따라 지점마다 정확히 3개(position 1~3)여야 한다.
+-- 행 단위 CHECK로는 "개수"를 강제할 수 없어서, 개수 검사는 db:change가 같은 트랜잭션 끝에서 한다(scripts/db.mjs FAQ_COUNT_GUARD).
+-- 3개가 아니면 API의 데이터 검사(parseDataset)가 실패해 모든 응답이 500이 되기 때문이다.
 CREATE TABLE IF NOT EXISTS clinic_faqs (
   clinic_id  text NOT NULL REFERENCES clinics (id) ON DELETE CASCADE,
   position   smallint NOT NULL CHECK (position BETWEEN 1 AND 3),

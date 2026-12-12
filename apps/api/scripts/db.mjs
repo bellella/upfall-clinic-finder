@@ -93,6 +93,25 @@ async function revalidateTarget() {
   return { clinics };
 }
 
+/**
+ * 변경 SQL과 같은 트랜잭션 마지막에 실행하는 검사.
+ * FAQ가 3개가 아닌 지점이 생기면 예외를 던져 변경 전체를 되돌린다.
+ * (API는 읽을 때 FAQ 3개를 검사하므로, 이 상태가 저장되면 모든 API 응답이 500이 된다)
+ * 본문에 ';'가 있어 splitStatements를 거치지 않고 따로 붙인다.
+ */
+const FAQ_COUNT_GUARD = `
+DO $$
+DECLARE bad text;
+BEGIN
+  SELECT string_agg(c.id || '(' || coalesce(f.n, 0) || '개)', ', ' ORDER BY c.id) INTO bad
+  FROM clinics c
+  LEFT JOIN (SELECT clinic_id, count(*) AS n FROM clinic_faqs GROUP BY clinic_id) f ON f.clinic_id = c.id
+  WHERE coalesce(f.n, 0) <> 3;
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'FAQ는 지점마다 3개여야 합니다. 변경을 취소했습니다: %', bad;
+  END IF;
+END $$`;
+
 function splitStatements(text) {
   return text
     .split('\n')
@@ -159,8 +178,9 @@ if (cmd === 'migrate') {
   if (!file) throw new Error('--file <SQL 파일>이 필요합니다.');
   const target = await revalidateTarget(); // SQL 실행 전에 지점 ID부터 확인한다
   const statements = splitStatements(await readFile(file, 'utf8')).filter((s) => !/^(BEGIN|COMMIT)$/i.test(s));
-  await sql.transaction(statements.map((s) => sql.query(s)));
-  console.log(`DB 변경 완료 (${statements.length}개 문, 한 트랜잭션)`);
+  // 변경 SQL 뒤에 FAQ 개수 검사를 붙여 한 트랜잭션으로 실행한다. 검사에 실패하면 변경 전체가 취소된다.
+  await sql.transaction([...statements.map((s) => sql.query(s)), sql.query(FAQ_COUNT_GUARD)]);
+  console.log(`DB 변경 완료 (${statements.length}개 문 + FAQ 개수 검사, 한 트랜잭션)`);
   await revalidateWeb(target);
 } else if (cmd === 'revalidate') {
   await revalidateWeb(await revalidateTarget());

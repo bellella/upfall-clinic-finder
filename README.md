@@ -123,7 +123,7 @@ npm run dev:web
 테스트와 검증 명령이에요.
 
 ```bash
-npm test                                    # core 단위 테스트 39개 + API e2e 11개 (DB 없이)
+npm test                                    # core 단위 테스트 43개 + API e2e 11개 (DB 없이)
 
 # DB 준비와 DB 대상 테스트 (DATABASE_URL 필요)
 npm run db:migrate -w api                   # 스키마 적용 (여러 번 실행해도 안전)
