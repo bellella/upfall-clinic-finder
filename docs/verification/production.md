@@ -1,6 +1,6 @@
 # 자동 검증 결과
 
-- 실행 시각: 2026-12-12T03:29:19.199Z
+- 실행 시각: 2026-12-12T03:47:41.327Z
 - WEB: https://upfall-democlinic.vercel.app
 - API: https://upfall-clinic-finder-api.vercel.app
 - 결과: **64/64 통과**
