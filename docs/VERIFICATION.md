@@ -92,6 +92,8 @@
 | /clinics/c01 | 0 | 0 | 같음. 화면 기록: [w3c-nu-c01](verification/screenshots/w3c-nu-c01.jpg) |
 | /clinics/c08 | 0 | 0 | 같음 |
 
+**제출본 재확인 (2026-12-12 12:5x KST):** 지도 추가·DB 이전·ISR 전환 뒤 배포본을 W3C Nu 검사기(JSON 출력)로 다시 검사했습니다. 메인, /clinics/c01, /clinics/c08 모두 오류 0, 경고 0입니다. Schema.org Validator로 /clinics/c01도 다시 확인해 MedicalClinic 오류 0개, 경고 0개였습니다.
+
 ## 3. 수동 확인: S7, S8, 화면 상태
 
 | 사례 | 재현 방법 | 기대 | 결과 | 기록 |
