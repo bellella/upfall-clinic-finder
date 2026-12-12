@@ -1,12 +1,17 @@
 'use client';
 
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ResultsMap } from './ResultsMap';
 
 /**
  * 검색 폼과 결과 목록.
  * 거리 계산·필터·정렬·입력 검증은 모두 서버(Nest API)가 한다. 여기서는 요청을 만들고 상태를 보여 준다.
+ *
+ * 검색 조건은 URL(?preset=…&radiusKm=…)이 기준이고, 결과는 TanStack Query 캐시에 조건별로 저장한다.
+ * 상세에 갔다가 뒤로 오면 이 컴포넌트는 새로 만들어지지만, 첫 렌더링 때 URL에서 조건을 읽어
+ * 같은 키의 캐시를 바로 쓰므로 기본 목록이 잠깐 보이거나 다시 검색하지 않는다.
  */
 
 export interface ClinicRow {
@@ -51,107 +56,175 @@ interface Props {
 
 const CURRENT = 'current';
 
+class SearchError extends Error {
+  constructor(
+    message: string,
+    readonly details?: string[],
+  ) {
+    super(message);
+  }
+}
+
+/* ---------- URL을 React 상태처럼 읽기 ---------- */
+// 서버 HTML(ISR)은 조건 없는 화면이라 서버 값은 ''이다. 브라우저에서 페이지를 옮겨 올 때는 첫 렌더링부터 실제 URL을 읽는다.
+const URL_EVENT = 'upfall:urlchange';
+function subscribeUrl(onChange: () => void) {
+  window.addEventListener('popstate', onChange);
+  window.addEventListener(URL_EVENT, onChange);
+  return () => {
+    window.removeEventListener('popstate', onChange);
+    window.removeEventListener(URL_EVENT, onChange);
+  };
+}
+const readUrl = () => window.location.search;
+const readServerUrl = () => '';
+function replaceUrl(search: string) {
+  window.history.replaceState(window.history.state, '', search ? `?${search}` : window.location.pathname);
+  window.dispatchEvent(new Event(URL_EVENT));
+}
+
+// 현재 위치 좌표는 개인정보라 URL에 남기지 않는다. 메모리에만 두어 같은 탭 안의 뒤로가기에서만 다시 쓴다.
+let lastCoords: { latitude: string; longitude: string } | null = null;
+
+interface FormValues {
+  origin: string;
+  radiusKm: number;
+  specialty: string;
+  saturdayOnly: boolean;
+}
+
 export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, defaultRadiusKm, allClinics }: Props) {
-  const [origin, setOrigin] = useState<string>(presets[0]?.id ?? CURRENT);
-  const [radiusKm, setRadiusKm] = useState<number>(defaultRadiusKm);
-  const [specialty, setSpecialty] = useState<string>('');
-  const [saturdayOnly, setSaturdayOnly] = useState(false);
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
-  const [geoMessage, setGeoMessage] = useState<string | null>(null);
-  // 다시 검색하는 동안 직전 결과를 흐리게 유지하기 위해 보관한다.
-  const [lastResult, setLastResult] = useState<SearchResponse | null>(null);
+  const urlSearch = useSyncExternalStore(subscribeUrl, readUrl, readServerUrl);
 
-  const lastParams = useRef<URLSearchParams | null>(null);
-  const requestSeq = useRef(0);
-  const presetRefs = useRef<Record<string, HTMLInputElement | null>>({});
-  const resultsHeading = useRef<HTMLHeadingElement>(null);
-  // 사용자가 검색 버튼을 눌렀을 때만 결과 제목으로 초점을 옮긴다(공유 URL 첫 진입 때는 옮기지 않음).
-  const focusResults = useRef(false);
-
-  const runSearch = useCallback(
-    async (params: URLSearchParams) => {
-      const seq = ++requestSeq.current;
-      lastParams.current = params;
-      setStatus({ kind: 'loading' });
-      try {
-        const res = await fetch(`${apiBaseUrl}/v1/clinics/search?${params.toString()}`, {
-          headers: { Accept: 'application/json' },
-        });
-        const body = await res.json().catch(() => null);
-        if (seq !== requestSeq.current) return; // 더 최근 요청이 있으면 무시
-        if (!res.ok) {
-          const details: string[] | undefined = body?.issues?.map((i: { message: string }) => i.message);
-          setStatus({
-            kind: 'error',
-            message:
-              res.status === 400
-                ? '검색 조건을 서버가 받아들이지 않았습니다. 조건을 확인해 주세요.'
-                : `검색 서버가 정상 응답하지 않았습니다 (HTTP ${res.status}).`,
-            details,
-          });
-          return;
-        }
-        setStatus({ kind: 'success', data: body as SearchResponse });
-        setLastResult(body as SearchResponse);
-      } catch {
-        if (seq !== requestSeq.current) return;
-        setStatus({
-          kind: 'error',
-          message: '검색 서버에 연결하지 못했습니다. 네트워크 상태를 확인해 주세요.',
-        });
-      }
-    },
-    [apiBaseUrl],
-  );
-
-  // 공유된 URL(?preset=gangnam&radiusKm=3...)로 들어오면 같은 조건으로 바로 검색한다.
-  useEffect(() => {
-    const sp = new URLSearchParams(window.location.search);
+  // URL → 폼 값. 잘못된 값은 기본값으로 바꾼다.
+  const parseForm = (search: string): FormValues => {
+    const sp = new URLSearchParams(search);
     const preset = sp.get('preset');
     const radius = Number(sp.get('radiusKm'));
-    const sp_specialty = sp.get('specialty');
-    const sat = sp.get('saturdayOnly') === 'true';
-    if (radiusOptions.includes(radius)) setRadiusKm(radius);
-    if (sp_specialty && specialties.includes(sp_specialty)) setSpecialty(sp_specialty);
-    setSaturdayOnly(sat);
-    if (sp.get('origin') === CURRENT) {
-      setOrigin(CURRENT);
-      return;
-    }
-    if (preset && presets.some((p) => p.id === preset)) {
-      setOrigin(preset);
-      void runSearch(
-        buildParams({ preset }, radiusOptions.includes(radius) ? radius : defaultRadiusKm, sp_specialty ?? '', sat),
-      );
-    }
-    // 첫 진입 때 한 번만 실행
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const sp_specialty = sp.get('specialty') ?? '';
+    return {
+      origin:
+        sp.get('origin') === CURRENT
+          ? CURRENT
+          : preset && presets.some((p) => p.id === preset)
+            ? preset
+            : (presets[0]?.id ?? CURRENT),
+      radiusKm: radiusOptions.includes(radius) ? radius : defaultRadiusKm,
+      specialty: specialties.includes(sp_specialty) ? sp_specialty : '',
+      saturdayOnly: sp.get('saturdayOnly') === 'true',
+    };
+  };
 
+  // 폼 값은 첫 렌더링 때 URL에서 바로 만든다(뒤로가기 때 기본값이 먼저 그려지지 않게).
+  const [form, setForm] = useState<FormValues>(() => parseForm(urlSearch));
+  const { origin, radiusKm, specialty, saturdayOnly } = form;
+  const setField = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  // 새로고침·공유 링크로 처음 열면 서버 HTML과 맞추느라 첫 렌더링의 URL이 ''이다. 실제 URL을 읽은 뒤 한 번만 폼에 반영한다.
+  const formSyncedFrom = useRef(urlSearch);
+  useLayoutEffect(() => {
+    if (formSyncedFrom.current === '' && urlSearch !== '') {
+      formSyncedFrom.current = urlSearch;
+      setForm(parseForm(urlSearch));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlSearch]);
+
+  const [coords, setCoords] = useState(lastCoords);
+  const [locating, setLocating] = useState(false);
+  const [geoMessage, setGeoMessage] = useState<string | null>(null);
+
+  // URL(+현재 위치 좌표) → API 요청 조건. 조건이 없으면 검색하지 않고 전체 목록을 보여 준다.
+  const request = useMemo(() => {
+    const f = parseForm(urlSearch);
+    const sp = new URLSearchParams(urlSearch);
+    if (sp.get('origin') === CURRENT) {
+      return coords ? buildParams(coords, f.radiusKm, f.specialty, f.saturdayOnly).toString() : null;
+    }
+    const preset = sp.get('preset');
+    if (!preset || !presets.some((p) => p.id === preset)) return null;
+    return buildParams({ preset }, f.radiusKm, f.specialty, f.saturdayOnly).toString();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlSearch, coords]);
+
+  const query = useQuery({
+    queryKey: ['clinics', 'search', request],
+    enabled: request !== null,
+    placeholderData: keepPreviousData, // 다시 검색하는 동안 직전 결과를 흐리게 유지한다
+    queryFn: async ({ signal }): Promise<SearchResponse> => {
+      let res: Response;
+      try {
+        res = await fetch(`${apiBaseUrl}/v1/clinics/search?${request}`, {
+          headers: { Accept: 'application/json' },
+          signal,
+        });
+      } catch (e) {
+        if (signal.aborted) throw e;
+        throw new SearchError('검색 서버에 연결하지 못했습니다. 네트워크 상태를 확인해 주세요.');
+      }
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new SearchError(
+          res.status === 400
+            ? '검색 조건을 서버가 받아들이지 않았습니다. 조건을 확인해 주세요.'
+            : `검색 서버가 정상 응답하지 않았습니다 (HTTP ${res.status}).`,
+          body?.issues?.map((i: { message: string }) => i.message),
+        );
+      }
+      return body as SearchResponse;
+    },
+  });
+
+  // 화면 상태. 조회 중에는 직전 결과(lastResult)를 흐리게 보여 준다.
+  let status: Status;
+  if (locating) status = { kind: 'locating' };
+  else if (request !== null && query.isFetching) status = { kind: 'loading' };
+  else if (request !== null && query.isError) {
+    const err = query.error;
+    status = {
+      kind: 'error',
+      message: err instanceof SearchError ? err.message : '검색 중 알 수 없는 오류가 났습니다. 다시 시도해 주세요.',
+      details: err instanceof SearchError ? err.details : undefined,
+    };
+  } else if (request !== null && query.data) status = { kind: 'success', data: query.data };
+  else status = { kind: 'idle' };
+  const busy = status.kind === 'loading' || status.kind === 'locating';
+  const lastResult = busy ? (query.data ?? null) : null;
+
+  const presetRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  // 사용자가 검색 버튼을 눌렀을 때만 결과 제목으로 초점을 옮긴다(공유 URL 첫 진입·뒤로가기 때는 옮기지 않음).
+  const focusResults = useRef(false);
   useEffect(() => {
     if ((status.kind === 'success' || status.kind === 'error') && focusResults.current) {
       focusResults.current = false;
       resultsHeading.current?.focus();
     }
-  }, [status]);
+  }, [status.kind, query.dataUpdatedAt, query.errorUpdatedAt]);
 
-  function syncUrl() {
+  function formSearch(o: string) {
     const sp = new URLSearchParams();
-    // 현재 위치 좌표는 개인정보라 URL에 남기지 않는다.
-    if (origin === CURRENT) sp.set('origin', CURRENT);
-    else sp.set('preset', origin);
+    if (o === CURRENT) sp.set('origin', CURRENT);
+    else sp.set('preset', o);
     sp.set('radiusKm', String(radiusKm));
     if (specialty) sp.set('specialty', specialty);
     if (saturdayOnly) sp.set('saturdayOnly', 'true');
-    window.history.replaceState(null, '', `?${sp.toString()}`);
+    return sp.toString();
   }
 
-  function fallBackToPreset(message: string, previous: Status) {
+  // 조건을 URL에 반영한다. 조건이 같으면(다시 검색) 캐시를 무시하고 새로 받는다.
+  function submit(search: string) {
+    formSyncedFrom.current = search;
+    if (`?${search}` === window.location.search && request !== null) void query.refetch();
+    else replaceUrl(search);
+  }
+
+  function fallBackToPreset(message: string) {
+    setLocating(false);
     setGeoMessage(message);
-    setStatus(previous);
     const first = presets[0];
     if (first) {
-      setOrigin(first.id);
+      setField('origin', first.id);
       requestAnimationFrame(() => presetRefs.current[first.id]?.focus());
     }
   }
@@ -160,44 +233,38 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
     e.preventDefault();
     focusResults.current = true;
     setGeoMessage(null);
-    syncUrl();
     if (origin !== CURRENT) {
-      void runSearch(buildParams({ preset: origin }, radiusKm, specialty, saturdayOnly));
+      submit(formSearch(origin));
       return;
     }
-    const previous = status.kind === 'loading' || status.kind === 'locating' ? { kind: 'idle' as const } : status;
     if (!('geolocation' in navigator)) {
-      fallBackToPreset('이 브라우저는 위치 확인을 지원하지 않습니다. 기준 위치를 선택해 검색해 주세요.', previous);
+      fallBackToPreset('이 브라우저는 위치 확인을 지원하지 않습니다. 기준 위치를 선택해 검색해 주세요.');
       return;
     }
-    setStatus({ kind: 'locating' });
+    setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        void runSearch(
-          buildParams(
-            {
-              latitude: pos.coords.latitude.toFixed(6),
-              longitude: pos.coords.longitude.toFixed(6),
-            },
-            radiusKm,
-            specialty,
-            saturdayOnly,
-          ),
-        );
+        const next = { latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6) };
+        const sameCoords = lastCoords?.latitude === next.latitude && lastCoords?.longitude === next.longitude;
+        lastCoords = next;
+        setCoords(next);
+        setLocating(false);
+        const search = formSearch(CURRENT);
+        // 위치와 조건이 모두 같으면(다시 검색) 새로 받고, 다르면 URL·좌표가 바뀌면서 새 조건으로 검색된다.
+        formSyncedFrom.current = search;
+        if (`?${search}` !== window.location.search) replaceUrl(search);
+        else if (sameCoords) void query.refetch();
       },
       (err) => {
         fallBackToPreset(
           err.code === err.PERMISSION_DENIED
             ? '위치 권한이 거절되어 현재 위치를 쓸 수 없습니다. 아래 기준 위치 중 하나를 선택해 검색해 주세요.'
             : '현재 위치를 확인하지 못했습니다. 기준 위치를 선택해 검색해 주세요.',
-          previous,
         );
       },
       { timeout: 10000, maximumAge: 60000 },
     );
   }
-
-  const busy = status.kind === 'loading' || status.kind === 'locating';
 
   // 지도에 보여 줄 내용: 목록과 같은 결과. 검색 전·오류일 때는 전체 지점
   const shown = status.kind === 'success' ? status.data : busy ? lastResult : null;
@@ -223,7 +290,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
                 name="origin"
                 value={CURRENT}
                 checked={origin === CURRENT}
-                onChange={() => setOrigin(CURRENT)}
+                onChange={() => setField('origin', CURRENT)}
               />
               현재 위치
             </label>
@@ -237,7 +304,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
                   name="origin"
                   value={p.id}
                   checked={origin === p.id}
-                  onChange={() => setOrigin(p.id)}
+                  onChange={() => setField('origin', p.id)}
                 />
                 {p.label}
               </label>
@@ -252,7 +319,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
 
         <div className="field">
           <label htmlFor="radiusKm">반경</label>
-          <select id="radiusKm" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value))}>
+          <select id="radiusKm" value={radiusKm} onChange={(e) => setField('radiusKm', Number(e.target.value))}>
             {radiusOptions.map((r) => (
               <option key={r} value={r}>
                 {r}km 이내
@@ -263,7 +330,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
 
         <div className="field">
           <label htmlFor="specialty">진료과</label>
-          <select id="specialty" value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
+          <select id="specialty" value={specialty} onChange={(e) => setField('specialty', e.target.value)}>
             <option value="">전체</option>
             {specialties.map((s) => (
               <option key={s} value={s}>
@@ -274,7 +341,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
         </div>
 
         <label className="checkbox">
-          <input type="checkbox" checked={saturdayOnly} onChange={(e) => setSaturdayOnly(e.target.checked)} />
+          <input type="checkbox" checked={saturdayOnly} onChange={(e) => setField('saturdayOnly', e.target.checked)} />
           토요일에 운영하는 지점만
         </label>
 
@@ -293,7 +360,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
           allClinics={allClinics}
           headingRef={resultsHeading}
           map={map}
-          onRetry={() => lastParams.current && runSearch(lastParams.current)}
+          onRetry={() => void query.refetch()}
         />
       </section>
     </div>

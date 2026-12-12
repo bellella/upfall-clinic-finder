@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { DEMO_NOTICE, isIndexable, SITE_NAME, siteUrl } from '@/lib/site';
+import { Providers } from './providers';
 import './globals.css';
 
 /**
@@ -35,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         <main id="main" className="container">
-          {children}
+          <Providers>{children}</Providers>
         </main>
         <footer className="site-footer">
           <div className="container">
