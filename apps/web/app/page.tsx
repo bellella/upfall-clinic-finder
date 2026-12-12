@@ -20,6 +20,8 @@ export default async function HomePage() {
     region: c.region,
     saturdayOpen: c.saturdayOpen,
     parking: c.parking,
+    latitude: c.latitude,
+    longitude: c.longitude,
   }));
 
   return (

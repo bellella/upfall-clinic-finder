@@ -99,6 +99,7 @@
 | 로딩 | 네트워크 지연 3초 | 진행 중 표시 | 버튼 "검색 중…"(비활성), 상태 문구 "가까운 지점을 찾고 있습니다…", 직전 결과를 흐리게 유지 | [로딩](verification/screenshots/state-loading.jpg) |
 | 결과 없음 | S3 조건 | 안내 | "검색 결과 0곳" + "조건에 맞는 지점이 없습니다. 반경을 넓히거나 진료과·토요일 조건을 풀고 다시 검색해 보세요." | [결과 없음](verification/screenshots/state-empty-s3.jpg) |
 | 반응형 | 390×844 모바일 에뮬레이션, 1440×900 | 가로 스크롤 없음, 정보 위계 유지 | 390px에서 `scrollWidth = clientWidth = 390` | [390 검색](verification/screenshots/mobile-390-search.jpg), [390 상세](verification/screenshots/mobile-390-detail.jpg), [1440 검색](verification/screenshots/desktop-1440-search.jpg), [1440 상세](verification/screenshots/desktop-1440-detail.jpg) |
+| 결과 지도 (선택 기능, 로컬 `next start` + API) | 기준점 검색(강남 3km, 홍대 10km, 서울역 5km 토요일, 홍대 1km), 검색 전 전체, 결과 0곳, 현재 위치(역삼 좌표로 `getCurrentPosition` 대체) 3km. 느린 네트워크(지연 1.5초, 200KB/s)에서 지도 코드가 검색 결과보다 늦게 도착하는 경우도 확인 | 마커 수와 번호가 목록과 같음, 반경 원 표시 | 마커 3·5·2·10·0·6개로 목록 개수와 같음. 번호 1이 가장 가까운 지점. 390px에서 가로 스크롤 없음(`scrollWidth = clientWidth`). 처음 확인 때 지도 코드가 늦게 오면 반경 원 범위 계산(`circle.getBounds()`)이 실패해 빈 지도가 나오는 문제를 발견해 좌표 계산(`toBounds`)으로 고쳤음 | [1440](verification/screenshots/map-desktop-1440.jpg), [390](verification/screenshots/map-mobile-390.jpg), [현재 위치 3km](verification/screenshots/map-geolocation-3km.jpg) |
 | 키보드·라벨 | 접근성 트리(스냅샷)로 확인 | 모든 입력에 이름 | 라디오 4개, 반경·진료과 select, 토요일 체크박스, 검색 버튼 모두 접근 가능한 이름이 있음. 검색 후 초점이 결과 제목(`h2`, `tabIndex=-1`)으로 이동 | |
 
 ## 4. GEO 공통 질문과 LLM 본문 확인

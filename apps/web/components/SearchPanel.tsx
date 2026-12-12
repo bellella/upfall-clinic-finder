@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ResultsMap } from './ResultsMap';
 
 /**
  * 검색 폼과 결과 목록.
@@ -16,12 +17,14 @@ export interface ClinicRow {
   region: string;
   saturdayOpen: boolean;
   parking: boolean;
+  latitude: number;
+  longitude: number;
   distanceKm?: number;
 }
 
 interface SearchResponse {
   query: {
-    origin: { type: 'preset' | 'coordinates'; label: string };
+    origin: { type: 'preset' | 'coordinates'; label: string; latitude: number; longitude: number };
     radiusKm: number;
     specialty: string | null;
     saturdayOnly: boolean;
@@ -196,6 +199,18 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
 
   const busy = status.kind === 'loading' || status.kind === 'locating';
 
+  // 지도에 보여 줄 내용: 목록과 같은 결과. 검색 전·오류일 때는 전체 지점
+  const shown = status.kind === 'success' ? status.data : busy ? lastResult : null;
+  const mapView = useMemo(
+    () => ({
+      points: shown ? shown.results : allClinics,
+      origin: shown ? shown.query.origin : null,
+      radiusKm: shown ? shown.query.radiusKm : null,
+    }),
+    [shown, allClinics],
+  );
+  const map = <ResultsMap points={mapView.points} origin={mapView.origin} radiusKm={mapView.radiusKm} />;
+
   return (
     <div className="search-layout">
       <form className="search-form" onSubmit={onSubmit} aria-describedby="search-help">
@@ -277,6 +292,7 @@ export function SearchPanel({ apiBaseUrl, presets, specialties, radiusOptions, d
           lastResult={lastResult}
           allClinics={allClinics}
           headingRef={resultsHeading}
+          map={map}
           onRetry={() => lastParams.current && runSearch(lastParams.current)}
         />
       </section>
@@ -309,12 +325,14 @@ function Results({
   lastResult,
   allClinics,
   headingRef,
+  map,
   onRetry,
 }: {
   status: Status;
   lastResult: SearchResponse | null;
   allClinics: ClinicRow[];
   headingRef: React.RefObject<HTMLHeadingElement | null>;
+  map: ReactNode;
   onRetry: () => void;
 }) {
   if (status.kind === 'success') {
@@ -327,6 +345,7 @@ function Results({
         <p className="results-summary" role="status">
           {describeQuery(data.query)} · 가까운 순
         </p>
+        {map}
         {data.count === 0 ? (
           <div className="empty">
             <p>조건에 맞는 지점이 없습니다.</p>
@@ -373,6 +392,7 @@ function Results({
         <p className="results-summary" role="status">
           {busyText}
         </p>
+        {map}
         <div className="is-loading">
           <ClinicList rows={lastResult.results} />
         </div>
@@ -391,6 +411,7 @@ function Results({
             ? '가까운 지점을 찾고 있습니다…'
             : '조건을 고른 뒤 검색하면 가까운 순으로 보여 드립니다.'}
       </p>
+      {map}
       <div className={busy ? 'is-loading' : undefined}>
         <ClinicList rows={allClinics} />
       </div>
@@ -401,9 +422,12 @@ function Results({
 function ClinicList({ rows }: { rows: ClinicRow[] }) {
   return (
     <ol className="clinic-list">
-      {rows.map((r) => (
+      {rows.map((r, i) => (
         <li key={r.id}>
           <Link href={`/clinics/${r.slug}`} className="clinic-row">
+            <span className="clinic-row-num" aria-hidden="true">
+              {i + 1}
+            </span>
             <span className="clinic-row-main">
               <span className="clinic-row-name">{r.name}</span>
               <span className="clinic-row-meta">
